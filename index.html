@@ -706,6 +706,44 @@ body[data-rank-mode="en2cn"] .ranking-study-btn,body[data-rank-mode="en2cn"] .ra
 
 /* 空状态 */
 .empty-state { text-align:center; padding:40px 20px; color:var(--gray); }
+/* ===== 词历页 ===== */
+.history-head{
+  background:#fff; border-radius:var(--radius); padding:10px 12px;
+  box-shadow:var(--card-shadow); margin-bottom:8px;
+}
+.history-title-row{ display:flex; align-items:baseline; gap:8px; min-width:0; }
+.history-title{ font-size:16px; font-weight:700; color:var(--dark); }
+.history-range{ font-size:12px; color:var(--gray); white-space:nowrap; }
+.history-head .order-toggle{ width:100%; margin-top:8px; }
+.history-head .order-toggle .order-btn{ flex:1 1 0; padding:7px 6px; font-size:12px; }
+@media (max-width:420px){
+  .history-head .order-toggle .order-btn{ padding:7px 4px; font-size:11px; }
+}
+.history-stat{
+  font-size:13px; color:var(--gray); padding:2px 4px 8px; line-height:1.6;
+}
+.history-stat b{ color:var(--primary); }
+.history-day-group{ font-size:12px; color:var(--gray); font-weight:600; padding:10px 4px 6px; letter-spacing:.5px; }
+.history-item{
+  background:#fff; border-radius:var(--radius); padding:12px 14px;
+  margin-bottom:8px; box-shadow:var(--card-shadow); cursor:pointer;
+  transition:transform .15s;
+}
+.history-item:active{ transform:scale(.98); }
+.history-item .hi-main{ flex:1 1 auto; min-width:0; }
+.history-item .hi-en{ font-size:17px; font-weight:700; color:var(--dark); word-break:break-word; }
+.history-item .hi-ph{ font-size:12px; color:var(--gray); font-style:italic; margin-top:1px; }
+.history-item .hi-cn{ font-size:13px; color:var(--gray); margin-top:4px; line-height:1.5; }
+.history-item .hi-meta{ display:flex; align-items:center; flex-wrap:wrap; gap:6px; margin-top:7px; }
+.history-item .hi-time{
+  font-size:11px; color:var(--gray); background:var(--light-gray);
+  border-radius:9px; padding:1px 7px; white-space:nowrap;
+}
+.history-item .hi-cnt{ font-size:11px; color:var(--primary); background:#e8ecff; border-radius:9px; padding:1px 7px; white-space:nowrap; }
+.history-item .hi-left{ font-size:11px; color:var(--danger); background:#fde8ec; border-radius:9px; padding:1px 7px; white-space:nowrap; }
+body.theme-dark .history-item,
+body.theme-dark .history-head{ background:#353b48; }
+body.theme-dark .history-item .hi-time{ background:#2d3436; }
 .empty-state .empty-icon { font-size:48px; margin-bottom:12px; }
 
 /* 提示 */
@@ -1401,6 +1439,27 @@ body.theme-dark .settings-switch .settings-slider{ background:#555; }
 <!-- 首页底部占位，避免最后一个卡片被 FAB 遮挡 -->
 <div class="home-footer-spacer" style="height:96px;"></div>
 
+<!-- ========== 词历页：进入后固定停留 7 天 ========== -->
+<div class="page" id="page-history">
+  <div class="container">
+    <div class="search-bar" style="position:sticky;top:0;z-index:50;background:var(--light-gray);padding-top:8px;">
+      <div class="history-head">
+        <div class="history-title-row">
+          <span class="history-title">🕒 词历</span>
+          <span class="history-range" id="historyRangeText">进入后停留 7 天</span>
+        </div>
+        <div class="order-toggle" id="historyOrderToggle">
+          <button class="order-btn" data-order="desc" onclick="setHistoryOrder('desc',this)">🕒 新进在前</button>
+          <button class="order-btn" data-order="asc" onclick="setHistoryOrder('asc',this)">⏳ 快到期在前</button>
+        </div>
+      </div>
+    </div>
+    <div class="history-stat" id="historyStat"></div>
+    <div id="historyList"></div>
+    <div class="home-footer-spacer" style="height:24px;"></div>
+  </div>
+</div>
+
 <!-- 底部导航 -->
 <div class="bottom-nav">
   <button class="active" data-page="home" onclick="switchPage('home',this)">
@@ -1411,6 +1470,9 @@ body.theme-dark .settings-switch .settings-slider{ background:#555; }
   </button>
   <button data-page="study" onclick="switchPage('study',this)">
     <span class="nav-icon">🧠</span>背诵
+  </button>
+  <button data-page="history" onclick="switchPage('history',this)">
+    <span class="nav-icon">🕒</span>词历
   </button>
   <button data-page="batch" onclick="openBatchImport()">
     <span class="nav-icon">📦</span>批量
@@ -3192,7 +3254,7 @@ function switchPage(page, btn) {
   document.getElementById('page-'+page).classList.add('active');
   document.querySelectorAll('.bottom-nav button').forEach(b=>b.classList.remove('active'));
   btn.classList.add('active');
-  const titles = {home:'单词背诵工具', words:'单词列表', study:'背诵模式'};
+  const titles = {home:'单词背诵工具', words:'单词列表', study:'背诵模式', history:'词历'};
   if(page==='scope'){ openScopeModal(); return; }
   if(page!=='words'){
     _multiSelMode=false; _multiSelIds=new Set();
@@ -3202,6 +3264,7 @@ function switchPage(page, btn) {
   }
   document.getElementById('pageTitle').textContent = titles[page];
   if(page==='home') renderHome();
+  if(page==='history') renderHistory();
   if(page==='words'){
     // 从首页标签/搜索建议等场景带筛选进入时，跳过重置
     if(!window._preserveFilterOnEnter){
@@ -3222,6 +3285,190 @@ function switchPage(page, btn) {
     startStudy();
   }
 }
+// ========== 词历：首次背诵后固定停留 7 天 ==========
+// 时间来源：w.history（数组，元素为毫秒时间戳）。旧数据无该字段时不出现在词历里，
+// 直到下一次真正背诵产生新记录。
+// 规则：以「第一次背诵」那一天的 0 点为起点，满 7 天固定退出；
+//       中途再背多少次都不会续期（history 只追加，判定永远只看最早一条）。
+// history 不参与等级 / studyCount / fc 等任何计算，对原有逻辑零影响。
+const HISTORY_DAYS = 7;
+let historyOrder = localStorage.getItem('historyOrder') || 'desc'; // desc=新进在前 / asc=快到期在前
+
+function getWordHistory(w){ return (w && Array.isArray(w.history)) ? w.history : []; }
+
+// 取「最早一次背诵」的时间戳；无有效记录返回 0
+function firstStudyTime(w){
+  const list = getWordHistory(w);
+  let first = Infinity;
+  for(let i=0;i<list.length;i++){
+    const t = Number(list[i]);
+    if(t && t < first) first = t;
+  }
+  return first === Infinity ? 0 : first;
+}
+
+// 该单词是否仍在词历窗口内（首次背诵日 >= 今天往前数第 7 天的 0 点）
+function inHistoryWindow(firstTs){
+  if(!firstTs) return false;
+  const d = new Date(firstTs);
+  if(isNaN(d.getTime())) return false;
+  const firstDay = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const start = new Date(); start.setHours(0,0,0,0);
+  start.setDate(start.getDate() - (HISTORY_DAYS - 1));
+  return firstDay >= start.getTime();
+}
+
+// 窗口内该单词的全部记录（升序）。不在词历内返回 null。
+// 注意：窗口外的历史记录仍保留在数组里，仅不展示，不做删除。
+function historyRecordsInWindow(w){
+  const first = firstStudyTime(w);
+  if(!inHistoryWindow(first)) return null;
+  const list = getWordHistory(w);
+  const out = [];
+  for(let i=0;i<list.length;i++){
+    const t = Number(list[i]);
+    if(t) out.push(t);
+  }
+  return out.sort((a,b)=>a-b);
+}
+
+// 距离固定退出还剩几天（首次背诵日 + 7 天 - 今天，按天取整，最小 0）
+function historyLeftDays(firstTs){
+  const d = new Date(firstTs);
+  const firstDay = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const exitDay  = firstDay + HISTORY_DAYS * 86400000;
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const left = Math.round((exitDay - today) / 86400000);
+  // 夹在 0..HISTORY_DAYS，防未来时间戳（改系统时间等）显示超过 7 天
+  if(left < 0) return 0;
+  return left > HISTORY_DAYS ? HISTORY_DAYS : left;
+}
+
+function fmtHistoryTime(ts){
+  if(!ts) return '';
+  const d = new Date(ts);
+  if(isNaN(d.getTime())) return '';
+  const now = new Date();
+  const p = n => String(n).padStart(2,'0');
+  const hm = p(d.getHours())+':'+p(d.getMinutes());
+  const sameDay = d.getFullYear()===now.getFullYear() && d.getMonth()===now.getMonth() && d.getDate()===now.getDate();
+  if(sameDay) return '今天 '+hm;
+  const y = new Date(now.getTime() - 86400000);
+  const yst = d.getFullYear()===y.getFullYear() && d.getMonth()===y.getMonth() && d.getDate()===y.getDate();
+  if(yst) return '昨天 '+hm;
+  return (d.getMonth()+1)+'月'+d.getDate()+'日 '+hm;
+}
+
+// 分组标题：今天 / 昨天 / X月X日 周X
+function fmtDayLabel(ts){
+  const d = new Date(ts);
+  const now = new Date();
+  const sameDay = d.getFullYear()===now.getFullYear() && d.getMonth()===now.getMonth() && d.getDate()===now.getDate();
+  if(sameDay) return '今天';
+  const y = new Date(now.getTime() - 86400000);
+  if(d.getFullYear()===y.getFullYear() && d.getMonth()===y.getMonth() && d.getDate()===y.getDate()) return '昨天';
+  const wk = ['周日','周一','周二','周三','周四','周五','周六'][d.getDay()] || '';
+  return (d.getMonth()+1)+'月'+d.getDate()+'日 '+wk;
+}
+
+function setHistoryOrder(order, btn){
+  historyOrder = (order==='asc') ? 'asc' : 'desc';
+  try{ localStorage.setItem('historyOrder', historyOrder); }catch(e){}
+  renderHistory();
+}
+
+function renderHistory(){
+  const listEl = document.getElementById('historyList');
+  const statEl = document.getElementById('historyStat');
+  const toggleEl = document.getElementById('historyOrderToggle');
+  if(!listEl) return;
+  if(toggleEl){
+    toggleEl.querySelectorAll('.order-btn').forEach(b=>{
+      b.classList.toggle('active', b.dataset.order === historyOrder);
+    });
+  }
+  const rangeEl = document.getElementById('historyRangeText');
+  if(rangeEl){
+    const s = new Date(); s.setHours(0,0,0,0); s.setDate(s.getDate() - (HISTORY_DAYS-1));
+    rangeEl.textContent = (s.getMonth()+1)+'月'+s.getDate()+'日 起进入 · 满 '+HISTORY_DAYS+' 天固定退出';
+  }
+
+  const all = (DB && Array.isArray(DB.words)) ? DB.words : [];
+  // 只取「首次背诵尚未满 7 天」的单词；重复背诵不刷新其位置
+  const items = [];
+  all.forEach(w=>{
+    const r = historyRecordsInWindow(w);
+    if(!r) return;
+    const first = r[0];
+    items.push({ w: w, times: r, first: first, left: historyLeftDays(first) });
+  });
+  // 排序：desc=新进在前（首次背诵晚的在前）；asc=快到期在前（首次背诵早的在前）
+  items.sort((a,b)=> historyOrder==='asc' ? (a.first - b.first) : (b.first - a.first));
+
+  // 统计：单词数 / 背诵总人次 / 今日人次
+  let totalTimes = 0, todayTimes = 0;
+  const now = new Date();
+  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  items.forEach(it=>{
+    totalTimes += it.times.length;
+    it.times.forEach(t=>{ if(t >= todayStart) todayTimes++; });
+  });
+  if(statEl){
+    if(!items.length){
+      statEl.innerHTML = '还没有单词进入词历，去<span style="color:var(--primary);font-weight:600;">背诵</span>几张卡吧（进入后固定停留 '+HISTORY_DAYS+' 天）';
+    }else{
+      statEl.innerHTML = '共 <b>'+items.length+'</b> 个单词 · 累计背诵 <b>'+totalTimes+'</b> 次 · 今日 <b>'+todayTimes+'</b> 次';
+    }
+  }
+  if(!items.length){
+    listEl.innerHTML = '<div class="empty-state"><div class="empty-icon">🗓</div>词历里还没有单词'
+      + '<div style="font-size:12px;margin-top:6px;">背过的单词会进入词历，满 '+HISTORY_DAYS+' 天固定退出，期间重复背诵不会延长停留</div></div>';
+    return;
+  }
+
+  // 按「首次背诵日」分组：这一天才进入词历，满 7 天后整组自然淡出
+  const groups = [];
+  const map = {};
+  items.forEach(it=>{
+    const d = new Date(it.first);
+    const key = d.getFullYear()+'-'+d.getMonth()+'-'+d.getDate();
+    if(!map[key]){
+      map[key] = { label: fmtDayLabel(it.first), ts: new Date(d.getFullYear(),d.getMonth(),d.getDate()).getTime(), items: [] };
+      groups.push(map[key]);
+    }
+    map[key].items.push(it);
+  });
+  groups.sort((a,b)=> historyOrder==='asc' ? (a.ts-b.ts) : (b.ts-a.ts));
+
+  const html = groups.map(g=>{
+    const head = '<div class="history-day-group">'+escapeHtml(g.label)+' 进入 · '+g.items.length+' 个</div>';
+    const cards = g.items.map(it=>{
+      const w = it.w;
+      const cn = (w.poses||[]).slice(0,2).map(p=>'<span class="pos">'+escapeHtml(p.pos)+'</span> '+escapeHtml(p.meaning||'')).join('　');
+      const timesTxt = it.times.length>1
+        ? '<span class="hi-cnt">背过 '+it.times.length+' 次</span>'
+        : '';
+      const leftTxt = '<span class="hi-left">还剩 '+it.left+' 天退出</span>';
+      return '<div class="history-item" onclick="openWordDetail(\''+w.id+'\')">'
+        + '<div class="hi-main">'
+        +   '<div class="hi-en">'+escapeHtml(w.en)+'</div>'
+        +   (w.phonetic ? '<div class="hi-ph">'+escapeHtml(w.phonetic)+'</div>' : '')
+        +   (cn ? '<div class="hi-cn">'+cn+'</div>' : '')
+        +   '<div class="hi-meta">'
+        +     getLevelBadgeHtml(w)
+        +     '<span class="hi-time">'+escapeHtml(fmtHistoryTime(it.first))+' 进入</span>'
+        +     leftTxt
+        +     timesTxt
+        +   '</div>'
+        + '</div>'
+        + '</div>';
+    }).join('');
+    return head + cards;
+  }).join('');
+  listEl.innerHTML = html;
+}
+
 function openModal(id) {
   document.getElementById(id).classList.add('show');
   if(id==='modalAddWord') {
@@ -5760,6 +6007,11 @@ function markWord(remembered) {
     w.studyCount = Math.max(0, w.studyCount - 1);             // 忘记 −1 分，但不到 0 以下
     fc[studyMode] = fc[studyMode] + 1;                 // 忘记一次 +1
   }
+  // 词历：记录本次背诵时间（毫秒时间戳，只追加不覆盖）。
+  // 只有第一次背诵的时间决定停留窗口，重复背诵不会续期。
+  if(!Array.isArray(w.history)) w.history = [];
+  w.history.push(Date.now());
+  if(w.history.length > 500) w.history = w.history.slice(-500);   // 上限保护，避免无限增长
   saveDB();
   studyIndex++;
   renderStudyCard();
