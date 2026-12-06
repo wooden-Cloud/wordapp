@@ -6287,7 +6287,10 @@ function importData(e) {
       if(!data.words) throw new Error('格式错误');
       if(confirm('导入将覆盖现有数据，确定继续？')){
         DB = Object.assign({groups:[],labels:[],affixes:[],derivatives:[],words:[]}, data);
-        saveDB(); renderHome(); showToast('数据已导入');
+        migrateData();          // 与 cloudDownload 一致：补齐旧存档缺失字段（含词历 history）
+        saveDB(); renderHome();
+        if(typeof renderHistory === 'function') renderHistory();   // 停在词历页时同步刷新
+        showToast('数据已导入');
       }
     }catch(err){ showToast('文件格式错误'); }
     e.target.value='';
