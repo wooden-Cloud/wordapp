@@ -752,6 +752,19 @@ cursor:pointer; transition:all .15s;
 .history-item .hi-out:active{ transform:scale(.9); }
 .history-item .hi-out:hover{ border-color:var(--danger); color:var(--danger); }
 body.theme-dark .history-item .hi-out:hover{ border-color:var(--danger); color:var(--danger); }
+/* 词历：续期按钮。与「移出」同组，样式沿用但用成功色区分语义 */
+.history-item .hi-extend{
+flex:0 0 auto;
+padding:3px 10px; border:1px solid var(--border); border-radius:9px;
+background:var(--light-gray); color:var(--gray);
+font-size:11px; font-weight:600; line-height:1.5; white-space:nowrap;
+cursor:pointer; transition:all .15s;
+}
+.history-item .hi-extend:active{ transform:scale(.9); }
+.history-item .hi-extend:hover{ border-color:var(--success); color:var(--success); }
+body.theme-dark .history-item .hi-extend:hover{ border-color:var(--success); color:var(--success); }
+/* 按钮组容器：让 margin-left:auto 作用在组上，两按钮紧邻 */
+.history-item .hi-btns{ display:inline-flex; align-items:center; gap:6px; margin-left:auto; }
 body.theme-dark .history-item,
 body.theme-dark .history-head{ background:#353b48; }
 body.theme-dark .history-item .hi-time{ background:#2d3436; }
@@ -1415,6 +1428,7 @@ body.theme-dark .settings-switch .settings-slider{ background:#555; }
         <span>全选所有单词</span>
       </label>
       <button class="btn btn-sm btn-outline" id="scopeSelNonMax" onclick="openRandomScopeModal()" title="从未满级单词中随机抽取指定数量进行背诵">⭐ 未满级单词背诵</button>
+      <button class="btn btn-sm btn-outline" id="scopeSelHistory" onclick="openHistoryScopeModal()" title="从当前词历中的单词里挑选指定数量进行背诵">📅 背诵词历</button>
       <button class="btn btn-sm btn-outline" onclick="expandAllScopeGroups(true)">展开全部</button>
       <button class="btn btn-sm btn-outline" onclick="expandAllScopeGroups(false)">折叠全部</button>
     </div>
@@ -3307,15 +3321,34 @@ let historyOrder = localStorage.getItem('historyOrder') || 'desc'; // desc=新�
 
 function getWordHistory(w){ return (w && Array.isArray(w.history)) ? w.history : []; }
 
+// 在 list 中，从下标 from 起找最早的有效时间戳，返回其下标；找不到返回 -1。
+// 续期时要「把当前生效的起始记录往后挪一天」，必须与 firstStudyTime 用同一套取值规则，
+// 否则会出现「徽章显示的起始日」和「实际续期基准」不一致。
+function earliestIndexAtOrAfter(list, from){
+  let idx = -1, first = Infinity;
+  for(let i = Math.max(0, from); i < list.length; i++){
+    const t = Number(list[i]);
+    if(t && t < first){ first = t; idx = i; }
+  }
+  return idx;
+}
+
+// 词历续期：把该单词在词历里的「起始日」往后推 1 天，等于多留一天。
+// 做法：history 是追加数组，直接改最早那条的时间戳会篡改真实背诵记录，
+// 因此改为记录偏移量 w.hExt（单位：天）。firstStudyTime 会把它加进去，
+// 于是窗口判定、剩余天数、分组归属全部自动跟着走，其余逻辑一行不用改。
+// 上限：最多续 HISTORY_DAYS 天，防止无限续期把词历变成永久列表。
+function historyExtendDays(w){ return (w && Number(w.hExt)) > 0 ? Number(w.hExt) : 0; }
+
 // 取「最早一次背诵」的时间戳；无有效记录返回 0
 function firstStudyTime(w){
   const list = getWordHistory(w);
-  let first = Infinity;
-  for(let i=0;i<list.length;i++){
-    const t = Number(list[i]);
-    if(t && t < first) first = t;
-  }
-  return first === Infinity ? 0 : first;
+  const i = earliestIndexAtOrAfter(list, 0);
+  if(i < 0) return 0;
+  const ext = historyExtendDays(w);
+  if(!ext) return Number(list[i]);
+  // 续期：起始日整体后移 N 天（同一时刻，避免跨天边界抖动）
+  return Number(list[i]) + ext * 86400000;
 }
 
 // 该单词是否仍在词历窗口内（首次背诵日 >= 今天往前数第 7 天的 0 点）
@@ -3343,16 +3376,22 @@ function historyRecordsInWindow(w){
   return out.sort((a,b)=>a-b);
 }
 
-// 距离固定退出还剩几天（首次背诵日 + 7 天 - 今天，按天取整，最小 0）
+// 距离固定退出还剩几天（生效起始日 + 7 天 - 今天）。
+// 用「向上取整」：今天到期也算还剩 1 天，符合"还剩 N 天"的直觉；
+// 原来用 Math.round 会在续期后出现"还剩 8 天"这种超过停留上限的怪值。
+// 注意：firstTs 可能已含续期偏移（firstStudyTime 已加过），故此处不再单独处理 hExt。
 function historyLeftDays(firstTs){
+  if(!firstTs) return 0;
   const d = new Date(firstTs);
-  const firstDay = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-  const exitDay  = firstDay + HISTORY_DAYS * 86400000;
+  if(isNaN(d.getTime())) return 0;
+  const startDay = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const exitDay  = startDay + HISTORY_DAYS * 86400000;
   const now = new Date();
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-  const left = Math.round((exitDay - today) / 86400000);
-  // 夹在 0..HISTORY_DAYS，防未来时间戳（改系统时间等）显示超过 7 天
-  if(left < 0) return 0;
+  const raw = (exitDay - today) / 86400000;
+  if(raw <= 0) return 0;
+  const left = Math.ceil(raw - 1e-6);   // 浮点容差，避免整天时因精度多算 1
+  // 夹到 HISTORY_DAYS：防未来时间戳（改系统时间等）或过度续期显示异常
   return left > HISTORY_DAYS ? HISTORY_DAYS : left;
 }
 
@@ -3389,20 +3428,41 @@ function setHistoryOrder(order, btn){
   renderHistory();
 }
 
-// 把单词移出词历：只清空 w.history，等级 / studyCount / fc / 收藏 / 分组 一律不动。
+// 把单词移出词历：只清空 w.history 与续期偏移，等级 / studyCount / fc / 收藏 / 分组 一律不动。
 // 清空后该词立即从词历消失；下次再背会 push 新时间戳，于是重新按满 7 天算。
 function removeFromHistory(wordId){
   if(!DB || !Array.isArray(DB.words)) return;
   const w = DB.words.find(x=>x.id===wordId);
   if(!w) return;
   const n = getWordHistory(w).length;
-  if(!n){ renderHistory(); return; }
+  if(!n){ if(historyExtendDays(w)){ w.hExt = 0; saveDB(); } renderHistory(); return; }
   showConfirm('把「'+w.en+'」移出词历？下次再背诵它会重新按 '+HISTORY_DAYS+' 天计算。', function(){
     w.history = [];
+    delete w.hExt;   // 必须一起清，否则残留偏移会让下次进入词历的起始日凭空后移
     saveDB();
     renderHistory();
     if(typeof renderWords === 'function') renderWords();
     showToast('已移出词历：'+w.en);
+  });
+}
+
+function extendHistory(wordId){
+  if(!DB || !Array.isArray(DB.words)) return;
+  const w = DB.words.find(x=>x.id===wordId);
+  if(!w) return;
+  const first = firstStudyTime(w);
+  if(!inHistoryWindow(first)){ showToast('这个单词已不在词历里了'); renderHistory(); return; }
+  const used = historyExtendDays(w);
+  if(used >= HISTORY_DAYS){
+    showToast('已经续满 '+HISTORY_DAYS+' 天，不能再续了');
+    return;
+  }
+  const next = used + 1;
+  showConfirm('给「'+w.en+'」多留 1 天？\n当前还剩 '+historyLeftDays(first)+' 天，续期后剩 '+(historyLeftDays(first)+1)+' 天（已续 '+used+'/'+HISTORY_DAYS+' 天）。', function(){
+    w.hExt = next;
+    saveDB();
+    renderHistory();
+    showToast('已续期：'+w.en+' 多留 1 天（剩 '+(historyLeftDays(first)+1)+' 天）');
   });
 }
 
@@ -3481,6 +3541,13 @@ function renderHistory(){
       // 移出词历按钮：阻止冒泡，避免触发卡片本身的 openWordDetail
       const outBtn = '<button class="hi-out" onclick="event.stopPropagation();removeFromHistory(\''
         + escapeHtmlAttr(w.id) + '\')">移出</button>';
+      // 续期按钮：已续满时置灰不可点，避免用户反复点了没反应却不知原因
+      const extUsed = historyExtendDays(w);
+      const extBtn = extUsed >= HISTORY_DAYS
+        ? '<button class="hi-extend" disabled title="已续满 '+HISTORY_DAYS+' 天" style="opacity:.45;cursor:not-allowed;">续满</button>'
+        : '<button class="hi-extend" onclick="event.stopPropagation();extendHistory(\''
+          + escapeHtmlAttr(w.id) + '\')">+1天' + (extUsed ? '('+extUsed+')' : '') + '</button>';
+      const btns = '<span class="hi-btns">' + extBtn + outBtn + '</span>';
       return '<div class="history-item" onclick="openWordDetail(\''+w.id+'\')">'
         + '<div class="hi-main">'
         +   '<div class="hi-en">'+escapeHtml(w.en)+'</div>'
@@ -3491,7 +3558,7 @@ function renderHistory(){
         +     '<span class="hi-time">'+escapeHtml(fmtHistoryTime(it.first))+' 进入</span>'
         +     leftTxt
         +     timesTxt
-        +     outBtn
+        +     btns
         +   '</div>'
         + '</div>'
         + '</div>';
@@ -5760,6 +5827,145 @@ function getNonMaxWords(){
   return arr;
 }
 
+// ===== 背诵词历：从词历窗口内的单词里抽取 n 个 =====
+
+// 取当前仍在词历内的单词（已含续期偏移的判定，复用 inHistoryWindow）
+function getHistoryWords(){
+  const arr = [];
+  if(!DB || !Array.isArray(DB.words)) return arr;
+  DB.words.forEach(function(w){
+    if(inHistoryWindow(firstStudyTime(w))) arr.push(w);
+  });
+  return arr;
+}
+
+// 原始进入时刻（不含续期偏移），用于同一天内按「实际进入先后」排序。
+// 与 historyScopeStartTs 区分：后者含续期偏移、且只到天粒度，同天全部相等。
+// 取最早一条有效时间戳；脏数据（非数字/0）自动跳过，取不到回退到含偏移的起始日。
+function historyEnterTs(w){
+  const list = getWordHistory(w);
+  const i = earliestIndexAtOrAfter(list, 0);
+  if(i < 0) return firstStudyTime(w);
+  return Number(list[i]) || firstStudyTime(w);
+}
+
+// 开始日（= firstStudyTime 生效起始日，含续期）。用于「新进在前 / 快到期在前」排序
+function historyScopeStartTs(w){
+  const t = firstStudyTime(w);
+  if(!t) return 0;
+  const d = new Date(t);
+  if(isNaN(d.getTime())) return 0;
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+}
+
+function openHistoryScopeModal(){
+  const list = getHistoryWords();
+  const totalEl = document.getElementById('hsTotal');
+  const maxTip  = document.getElementById('hsMaxTip');
+  const input   = document.getElementById('hsCount');
+  const errEl   = document.getElementById('hsErr');
+  if(totalEl) totalEl.textContent = list.length;
+  if(list.length === 0){
+    showToast('词历里现在没有单词，先去背几个吧');
+    return;
+  }
+  // 默认数量：上次填过的值 → 20 → 不超过总数
+  let def = window._hsLastCount || Math.min(20, list.length);
+  def = Math.max(1, Math.min(def, list.length));
+  if(input){
+    input.value = def;
+    input.max = list.length;
+    input.placeholder = '1 ~ ' + list.length;
+  }
+  if(maxTip) maxTip.textContent = '词历共 ' + list.length + ' 个，最多取 ' + list.length + ' 个';
+  if(errEl) errEl.textContent = '';
+  const radios = document.querySelectorAll('input[name="hsMode"]');
+  let any=false;
+  radios.forEach(function(r){ if(r.checked) any=true; });
+  if(!any){
+    // 默认「新进在前」
+    radios.forEach(function(r){ r.checked = (r.value === 'new'); });
+  }
+  const overlay = document.getElementById('historyScopeModal');
+  if(overlay) overlay.classList.add('show');
+  setTimeout(function(){ if(input){ input.focus(); input.select(); } }, 60);
+}
+
+function closeHistoryScopeModal(){
+  const overlay = document.getElementById('historyScopeModal');
+  if(overlay) overlay.classList.remove('show');
+  const errEl = document.getElementById('hsErr');
+  if(errEl) errEl.textContent = '';
+}
+
+function confirmHistoryScope(){
+  const list = getHistoryWords();
+  const input = document.getElementById('hsCount');
+  const errEl = document.getElementById('hsErr');
+  if(list.length === 0){
+    if(errEl) errEl.textContent = '词历里现在没有单词';
+    return;
+  }
+  let mode = 'new';
+  document.querySelectorAll('input[name="hsMode"]').forEach(function(r){ if(r.checked) mode = r.value; });
+  let n = parseInt(String(input ? input.value : '').trim(), 10);
+  if(!isFinite(n) || n <= 0 || Math.floor(n) !== n){
+    if(errEl) errEl.textContent = '请输入一个正整数（1 ~ ' + list.length + '）';
+    if(input) input.focus();
+    return;
+  }
+  if(n > list.length) n = list.length;
+
+  // 完全按进入顺序，确定性排序（无任何随机，连点两次结果一致）：
+  //   主序 = 开始日（含续期偏移），new=新→旧 / expiring=旧→新（先到期先背）
+  //   次序 = 同一天内按实际进入时刻，new=后进的在前 / expiring=先进入的先背
+  const dir = (mode === 'expiring') ? 1 : -1;
+  const tdir = (mode === 'expiring') ? 1 : -1;
+  const sorted = list.slice().sort(function(a,b){
+    const d = (historyScopeStartTs(a) - historyScopeStartTs(b)) * dir;
+    if(d !== 0) return d;
+    const t = (historyEnterTs(a) - historyEnterTs(b)) * tdir;
+    if(t !== 0) return t;
+    // 同一毫秒进入的极端情况：用 id 兜底，保证顺序稳定可复现
+    return String(a.id).localeCompare(String(b.id));
+  });
+  // 两个模式都是同一条确定性序列，直接取前 n（n 的边界稳定，不会因重抽而漂移）
+  const pool = sorted.slice(0, n);
+
+  // 写入背诵集合（沿用既有机制，与 confirmRandomScope 完全一致）
+  const set = getScopeSet();
+  set.clear();
+  pool.forEach(function(w){ set.add(String(w.id)); });
+  window._studyScope = set;
+  window._scopeMode = true;
+  window._hsLastCount = n;
+  try{ localStorage.setItem('wordAppHistoryCount', String(n)); }catch(e){}
+  saveHistoryScopePref(mode);
+  closeHistoryScopeModal();
+  if(typeof closeScopeModal === 'function') closeScopeModal();
+  // 抽取模式下强制乱序，避免 startStudy 的排序重排我们的抽取结果
+  studyOrderMode = 'shuffle';
+  const sh = document.getElementById('orderShuffle');
+  const sq = document.getElementById('orderSeq');
+  const lv = document.getElementById('orderLevel');
+  if(sh) sh.classList.add('active');
+  if(sq) sq.classList.remove('active');
+  if(lv) lv.classList.remove('active');
+  try{ localStorage.setItem('wordAppOrder','shuffle'); }catch(e){}
+  if(errEl) errEl.textContent = '';
+  if(typeof startStudy === 'function') startStudy();
+}
+
+// 记住上次选的排序方式
+let historyScopeMode = (function(){
+  try{ return localStorage.getItem('wordAppHistoryScopeMode') || 'new'; }catch(e){ return 'new'; }
+})();
+
+function saveHistoryScopePref(mode){
+  historyScopeMode = (mode === 'expiring') ? 'expiring' : 'new';
+  try{ localStorage.setItem('wordAppHistoryScopeMode', historyScopeMode); }catch(e){}
+}
+
 // 打开随机抽取弹窗
 function openRandomScopeModal(){
   const nonMax = getNonMaxWords();
@@ -5785,7 +5991,16 @@ function openRandomScopeModal(){
   // 默认选中「随机」
   const radios = document.querySelectorAll('input[name="rsMode"]');
   radios.forEach(r=>{ r.checked = (r.value === 'random'); });
-  const overlay = document.getElementById('randomScopeModal');
+    // 恢复「背诵词历」上次选的排序方式（不干扰 name="rsMode" 的默认随机）
+  (function(){
+    try{
+      var hm = localStorage.getItem('wordAppHistoryScopeMode') || 'new';
+      document.querySelectorAll('input[name="hsMode"]').forEach(function(r){
+        r.checked = (r.value === hm);
+      });
+    }catch(e){}
+  })();
+const overlay = document.getElementById('randomScopeModal');
   if(overlay) overlay.classList.add('show');
   // 聚焦输入框，方便直接改数字
   setTimeout(()=>{ if(input) input.focus(); input.select(); }, 60);
@@ -6448,6 +6663,45 @@ renderHome();
 })();
 
 </script>
+
+<!-- ===== 背诵词历 · 词历单词抽取弹窗 ===== -->
+<div class="modal-overlay" id="historyScopeModal">
+  <div class="modal-content" style="max-width:440px; border-radius:20px 20px 0 0;">
+    <button class="modal-close" onclick="closeHistoryScopeModal()">×</button>
+    <div class="modal-title" style="font-size:17px; padding-right:32px;">📅 背诵词历</div>
+    <div style="font-size:13px; color:var(--gray); margin:6px 0 12px;">
+      当前词历中有 <span id="hsTotal">0</span> 个单词（首次背诵起 7 天内，续期已计入），从中挑一部分来背。
+    </div>
+    <div class="rs-mode-rows">
+      <label class="rs-mode-row">
+        <input type="radio" name="hsMode" value="new">
+        <div class="rs-mode-body">
+          <div class="rs-mode-title">🕒 新进在前</div>
+          <div class="rs-mode-desc">按进入词历的日期从新到旧取 n 个，同一天进入的随机打散。适合先背刚加进来的生词。</div>
+        </div>
+      </label>
+      <label class="rs-mode-row">
+        <input type="radio" name="hsMode" value="expiring">
+        <div class="rs-mode-body">
+          <div class="rs-mode-title">⏳ 快到期在前</div>
+          <div class="rs-mode-desc">按进入日期从旧到新取前 n 个，最先把到期的词排在前。适合赶在退出前再巩固一遍。</div>
+        </div>
+      </label>
+    </div>
+    <div class="rs-count-wrap">
+      <div class="rs-count-row">
+        <label for="hsCount">抽取数量 n</label>
+        <input type="number" id="hsCount" min="1" step="1" placeholder="1 ~ 0">
+      </div>
+      <div class="rs-count-note"><span id="hsMaxTip">词历共 0 个</span></div>
+    </div>
+    <div class="rs-err" id="hsErr"></div>
+    <div style="display:flex; gap:10px; margin-top:16px;">
+      <button class="btn btn-primary btn-block" onclick="confirmHistoryScope()">确认开始背诵</button>
+      <button class="btn btn-outline btn-block" onclick="closeHistoryScopeModal()">取消</button>
+    </div>
+  </div>
+</div>
 
 <!-- ===== 未满级单词 · 随机抽取弹窗 ===== -->
 <div class="modal-overlay" id="randomScopeModal">
