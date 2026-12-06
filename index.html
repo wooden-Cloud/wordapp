@@ -741,6 +741,17 @@ body[data-rank-mode="en2cn"] .ranking-study-btn,body[data-rank-mode="en2cn"] .ra
 }
 .history-item .hi-cnt{ font-size:11px; color:var(--primary); background:#e8ecff; border-radius:9px; padding:1px 7px; white-space:nowrap; }
 .history-item .hi-left{ font-size:11px; color:var(--danger); background:#fde8ec; border-radius:9px; padding:1px 7px; white-space:nowrap; }
+/* 词历：移出按钮。放在 hi-meta 末尾，靠 margin-left:auto 顶到行尾 */
+.history-item .hi-out{
+flex:0 0 auto; margin-left:auto;
+padding:3px 10px; border:1px solid var(--border); border-radius:9px;
+background:var(--light-gray); color:var(--gray);
+font-size:11px; font-weight:600; line-height:1.5; white-space:nowrap;
+cursor:pointer; transition:all .15s;
+}
+.history-item .hi-out:active{ transform:scale(.9); }
+.history-item .hi-out:hover{ border-color:var(--danger); color:var(--danger); }
+body.theme-dark .history-item .hi-out:hover{ border-color:var(--danger); color:var(--danger); }
 body.theme-dark .history-item,
 body.theme-dark .history-head{ background:#353b48; }
 body.theme-dark .history-item .hi-time{ background:#2d3436; }
@@ -3378,6 +3389,23 @@ function setHistoryOrder(order, btn){
   renderHistory();
 }
 
+// 把单词移出词历：只清空 w.history，等级 / studyCount / fc / 收藏 / 分组 一律不动。
+// 清空后该词立即从词历消失；下次再背会 push 新时间戳，于是重新按满 7 天算。
+function removeFromHistory(wordId){
+  if(!DB || !Array.isArray(DB.words)) return;
+  const w = DB.words.find(x=>x.id===wordId);
+  if(!w) return;
+  const n = getWordHistory(w).length;
+  if(!n){ renderHistory(); return; }
+  showConfirm('把「'+w.en+'」移出词历？下次再背诵它会重新按 '+HISTORY_DAYS+' 天计算。', function(){
+    w.history = [];
+    saveDB();
+    renderHistory();
+    if(typeof renderWords === 'function') renderWords();
+    showToast('已移出词历：'+w.en);
+  });
+}
+
 function renderHistory(){
   const listEl = document.getElementById('historyList');
   const statEl = document.getElementById('historyStat');
@@ -3450,6 +3478,9 @@ function renderHistory(){
         ? '<span class="hi-cnt">背过 '+it.times.length+' 次</span>'
         : '';
       const leftTxt = '<span class="hi-left">还剩 '+it.left+' 天退出</span>';
+      // 移出词历按钮：阻止冒泡，避免触发卡片本身的 openWordDetail
+      const outBtn = '<button class="hi-out" onclick="event.stopPropagation();removeFromHistory(\''
+        + escapeHtmlAttr(w.id) + '\')">移出</button>';
       return '<div class="history-item" onclick="openWordDetail(\''+w.id+'\')">'
         + '<div class="hi-main">'
         +   '<div class="hi-en">'+escapeHtml(w.en)+'</div>'
@@ -3460,6 +3491,7 @@ function renderHistory(){
         +     '<span class="hi-time">'+escapeHtml(fmtHistoryTime(it.first))+' 进入</span>'
         +     leftTxt
         +     timesTxt
+        +     outBtn
         +   '</div>'
         + '</div>'
         + '</div>';
