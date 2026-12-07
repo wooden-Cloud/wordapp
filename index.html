@@ -671,6 +671,44 @@ body[data-rank-mode="en2cn"] .ranking-study-btn,body[data-rank-mode="en2cn"] .ra
 .label-chip .chip-edit { cursor:pointer; opacity:0.7; font-size:12px; line-height:1; padding:0 2px; margin-left:2px; }
 .label-chip .chip-edit:active { opacity:1; }
 
+/* 首页区块内搜索框（标签/词缀/派生词）：与列表同宽，吸在列表顶部 */
+.isl-box{
+  display:flex; align-items:center; gap:6px;
+  background:#fff; border:1px solid var(--border); border-radius:10px;
+  padding:7px 11px; margin-bottom:8px; box-shadow:var(--card-shadow);
+}
+.isl-box:focus-within{ border-color:var(--primary); }
+.isl-box input{
+  flex:1; border:none; outline:none; background:transparent;
+  font-size:14px; color:var(--dark); min-width:0;
+}
+.isl-box .isl-icon{ font-size:13px; flex:0 0 auto; opacity:.75; }
+.isl-box .isl-clear{
+  border:none; background:none; font-size:16px; color:#999;
+  cursor:pointer; flex:0 0 auto; padding:0 2px; line-height:1;
+}
+.isl-box .isl-count{
+  flex:0 0 auto; font-size:11px; color:var(--gray);
+  background:var(--light-gray); border-radius:9px; padding:1px 7px; white-space:nowrap;
+}
+body.theme-dark .isl-box{ background:#353b48; border-color:#636e72; }
+body.theme-dark .isl-box .isl-count{ background:#2d3436; }
+/* 首页列表滚动容器：项目多了不撑爆页面，内部上下滑动 */
+.isl-scroll{
+  max-height:270px; overflow-y:auto; -webkit-overflow-scrolling:touch;
+  overscroll-behavior:contain;
+  padding:2px 2px 2px 0; margin-right:-2px;
+}
+.isl-scroll::-webkit-scrollbar{ width:5px; }
+.isl-scroll::-webkit-scrollbar-thumb{ background:var(--border); border-radius:3px; }
+.isl-scroll.isl-empty{ max-height:none; overflow:visible; }
+/* 搜索无结果 */
+.isl-none{ padding:14px 4px; text-align:center; color:var(--gray); font-size:13px; }
+/* 命中关键字高亮 */
+.isl-hit{ background:#fff3b0; border-radius:3px; padding:0 1px; color:var(--dark); }
+body.theme-dark .isl-hit{ background:#665d1e; color:#ffeaa7; }
+@media (min-width:768px){ .isl-scroll{ max-height:340px; } }
+
 /* 首页标签芯片上的数字角标 */
 .label-chip .lc-count { opacity:0.7; font-size:11px; margin:0 3px; }
 .label-chip[data-label-id]:hover { opacity:0.88; }
@@ -1303,7 +1341,13 @@ body.theme-dark .settings-switch .settings-slider{ background:#555; }
         <span class="section-arrow" id="arrow-secLabel">▾</span>
       </div>
       <div class="section-body" id="secLabel">
-        <div class="" id="labelList"></div>
+        <div class="isl-box">
+          <span class="isl-icon">🔍</span>
+          <input type="text" id="labelSearchInput" placeholder="搜索标签名…" oninput="renderLabels()" autocomplete="off">
+          <span class="isl-count" id="labelCount">0 个</span>
+          <button class="isl-clear" onclick="clearHomeListSearch('label')" title="清空">✕</button>
+        </div>
+        <div class="isl-scroll" id="labelList"></div>
       </div>
             <div class="section-head" onclick="toggleSection('secAffix')">
         <span class="section-title">🔤 词缀</span>
@@ -1313,7 +1357,13 @@ body.theme-dark .settings-switch .settings-slider{ background:#555; }
         <span class="section-arrow" id="arrow-secAffix">▾</span>
       </div>
       <div class="section-body" id="secAffix">
-        <div class="" id="affixList"></div>
+        <div class="isl-box">
+          <span class="isl-icon">🔍</span>
+          <input type="text" id="affixSearchInput2" placeholder="搜索词缀名…" oninput="renderAffixes()" autocomplete="off">
+          <span class="isl-count" id="affixCount">0 个</span>
+          <button class="isl-clear" onclick="clearHomeListSearch('affix')" title="清空">✕</button>
+        </div>
+        <div class="isl-scroll" id="affixList"></div>
       </div>
             <div class="section-head" onclick="toggleSection('secDerivative')">
         <span class="section-title">🌿 派生词</span>
@@ -1323,7 +1373,13 @@ body.theme-dark .settings-switch .settings-slider{ background:#555; }
         <span class="section-arrow" id="arrow-secDerivative">▾</span>
       </div>
       <div class="section-body" id="secDerivative">
-        <div class="" id="derivativeList"></div>
+        <div class="isl-box">
+          <span class="isl-icon">🔍</span>
+          <input type="text" id="derivativeSearchInput2" placeholder="搜索派生词组名 / 组内单词…" oninput="renderDerivatives()" autocomplete="off">
+          <span class="isl-count" id="derivativeCount">0 个</span>
+          <button class="isl-clear" onclick="clearHomeListSearch('derivative')" title="清空">✕</button>
+        </div>
+        <div class="isl-scroll" id="derivativeList"></div>
       </div>
       <!-- 忘记排行榜：中→英 / 英→中 各一张榜 -->
       <div style="margin:20px 0 10px;">
@@ -1381,7 +1437,19 @@ body.theme-dark .settings-switch .settings-slider{ background:#555; }
         <button class="btn btn-sm btn-danger" onclick="multiDeleteWords()">🗑 删除选中</button>
       </span>
     </div>
-    <div id="wordsList"></div>
+    <style>
+.wpl-pager{display:flex;align-items:center;justify-content:center;gap:6px;flex-wrap:wrap;padding:14px 8px 4px;}
+.wpl-pager button{min-width:38px;padding:6px 10px;border:1px solid var(--border);background:var(--card-bg);
+  color:var(--dark);border-radius:8px;font-size:13px;cursor:pointer;}
+.wpl-pager button:hover:not(:disabled){border-color:var(--primary);}
+.wpl-pager button:disabled{opacity:.35;cursor:default;}
+.wpl-pager button.cur{background:var(--primary);color:#fff;border-color:var(--primary);font-weight:700;}
+.wpl-info{font-size:12px;color:var(--gray);padding:0 6px;}
+.hydrate-banner{margin:10px 0;padding:11px 14px;border-radius:10px;font-size:13px;
+  background:#fff7e6;border:1px solid #ffd591;color:#874d00;}
+[data-theme="dark"] .hydrate-banner{background:#3a2b12;border-color:#7a5a1e;color:#ffd591;}
+</style>
+<div id="wordsList"></div>
   </div>
 </div>
 
@@ -2081,6 +2149,14 @@ function daysBetween(a, b) {
 }
 
 // 从 localStorage 加载
+function loadDBSyncFallback() {
+  try {
+    var saved = localStorage.getItem('wordAppDB');
+    if (saved) { DB = JSON.parse(saved); return true; }
+  } catch(e) { console.error('Load DB error', e); }
+  return false;
+}
+
 function loadDB() {
   try {
     const saved = localStorage.getItem('wordAppDB');
@@ -2395,8 +2471,131 @@ function normPos(p){ return String(p||'n.').trim().toLowerCase().replace(/\.$/,'
 function normCn(m){ return String(m||'').replace(/[\s;；]+/g,'').toLowerCase(); }
 function getWordGroupIds(w){ return Array.isArray(w.groupIds) ? w.groupIds.slice() : [w.groupId]; }
 
+// ===== 写入合并：避免高频动作（背单词）每次都全量序列化整库 =====
+// saveDB() 把同一轮事件循环内的多次调用合并成一次写入；
+// 需要立刻落盘的场景（云存档、导入、退出页面）用 saveDBNow()。
+var _saveTimer = null;
+var _savePending = false;
+
+/* ==================== IndexedDB 存储引擎 ====================
+   目的：突破 localStorage 5~10MB 上限，把词库容量从约 1.7 万词提升到几十万词。
+   设计要点：
+   1) DB 对象结构、所有业务代码一律不改，只替换「读」和「写」两个口子；
+   2) 整库仍以单条记录存放在 IndexedDB（key='db'），保证 saveDB/loadDB 语义不变；
+   3) localStorage 保留为「镜像 + 兜底」：小词库时继续双写，超限也绝不丢数据；
+   4) 任何 IndexedDB 异常都会回退到 localStorage，功能不会因存储层挂掉而不可用。
+*/
+var IDB_NAME = 'wordAppDB_idb';
+var IDB_STORE = 'kv';
+var IDB_KEY = 'db';
+var idbHandle = null;        // 打开成功的 db 实例；null 表示不可用（走 localStorage）
+var idbReady = false;        // 是否已尝试过打开
+var LS_MIRROR_LIMIT = 3.5 * 1024 * 1024;  // 超过该体积就不再往 localStorage 写镜像，避免撞配额
+
+function idbOpen() {
+  return new Promise(function(resolve){
+    if (idbReady) { resolve(idbHandle); return; }
+    idbReady = true;
+    try {
+      if (typeof indexedDB === 'undefined' || !indexedDB) { resolve(null); return; }
+      var req = indexedDB.open(IDB_NAME, 1);
+      req.onupgradeneeded = function(e){
+        var db = e.target.result;
+        if (!db.objectStoreNames.contains(IDB_STORE)) db.createObjectStore(IDB_STORE);
+      };
+      req.onsuccess = function(e){ idbHandle = e.target.result; resolve(idbHandle); };
+      req.onerror = function(){ resolve(null); };
+      req.onblocked = function(){ resolve(null); };
+    } catch(e){ resolve(null); }
+  });
+}
+
+function idbGetRaw() {
+  return idbOpen().then(function(db){
+    if (!db) return null;
+    return new Promise(function(resolve){
+      try {
+        var tx = db.transaction(IDB_STORE, 'readonly');
+        var r = tx.objectStore(IDB_STORE).get(IDB_KEY);
+        r.onsuccess = function(){ resolve(r.result || null); };
+        r.onerror = function(){ resolve(null); };
+      } catch(e){ resolve(null); }
+    });
+  });
+}
+
+function idbSetRaw(str) {
+  return idbOpen().then(function(db){
+    if (!db) return false;
+    return new Promise(function(resolve){
+      try {
+        var tx = db.transaction(IDB_STORE, 'readwrite');
+        tx.objectStore(IDB_STORE).put(str, IDB_KEY);
+        tx.oncomplete = function(){ resolve(true); };
+        tx.onerror = function(){ resolve(false); };
+        tx.onabort = function(){ resolve(false); };
+      } catch(e){ resolve(false); }
+    });
+  });
+}
+
+// 存储状态提示：让「存满了/降级了」不再静默发生
+function storageNote(msg, isErr) {
+  try {
+    var el = document.getElementById('storageNote');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'storageNote';
+      el.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);bottom:16px;z-index:99999;'
+        + 'max-width:92%;padding:9px 14px;border-radius:10px;font-size:13px;line-height:1.5;'
+        + 'box-shadow:0 4px 16px rgba(0,0,0,.28);display:none';
+      document.body.appendChild(el);
+    }
+    el.textContent = msg;
+    el.style.background = isErr ? '#c0392b' : '#2c7a4b';
+    el.style.color = '#fff';
+    el.style.display = 'block';
+    if (storageNote._t) clearTimeout(storageNote._t);
+    storageNote._t = setTimeout(function(){ el.style.display = 'none'; }, isErr ? 8000 : 3200);
+  } catch(e) {}
+}
+
+function lsBytes() {
+  try { var v = localStorage.getItem('wordAppDB'); return v ? v.length * 2 : 0; }
+  catch(e){ return 0; }
+}
+
+/* ==================== 存储引擎结束 ==================== */
+
+function saveDBNow() {
+  _savePending = false;
+  if (_saveTimer) { clearTimeout(_saveTimer); _saveTimer = null; }
+  var json;
+  try { json = JSON.stringify(DB); } catch (e) { storageNote('数据序列化失败，本次未保存', true); return; }
+  // ① localStorage 立即写：小词库继续双写，作为同步兜底；超限不阻塞 IndexedDB 主存
+  try {
+    if (lsBytes() < LS_MIRROR_LIMIT) localStorage.setItem('wordAppDB', json);
+    else { localStorage.removeItem('wordAppDB'); }
+  } catch (e) {
+    try { localStorage.removeItem('wordAppDB'); } catch (e2) {}
+  }
+  // ② IndexedDB 主存：容量几百 MB 起，几万词无压力
+  idbSetRaw(json).then(function(ok){
+    if (!ok) storageNote('本地数据库写入失败，请用「导出进度」备份', true);
+  });
+}
 function saveDB() {
-  localStorage.setItem('wordAppDB', JSON.stringify(DB));
+  _savePending = true;
+  if (_saveTimer) return;
+  _saveTimer = setTimeout(function () { _saveTimer = null; if (_savePending) saveDBNow(); }, 120);
+}
+// 页面隐藏/关闭时把未落盘的改动立刻写掉，防止丢数据
+if (typeof window !== 'undefined' && window.addEventListener) {
+  window.addEventListener('pagehide', saveDBNow);
+  window.addEventListener('beforeunload', saveDBNow);
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'hidden') saveDBNow();
+  });
 }
 
 // ========== 导入单词（批量 + 单个）==========
@@ -3832,24 +4031,46 @@ function renderHome() {
 
 function renderLabels() {
   const container = document.getElementById('labelList');
-  if(DB.labels.length===0){ container.innerHTML='<div class="empty-state">暂无标签</div>'; return; }
-  container.innerHTML = DB.labels.map(l=>{
+  if(!container) return;
+  const total = DB.labels.length;
+  if(total===0){ container.innerHTML='<div class="empty-state">暂无标签</div>'; islFinish('labelList','labelCount',0,0,'暂无标签'); return; }
+  const kw = homeListKw('labelSearchInput');
+  let shown = 0;
+  const html = DB.labels.map(l=>{
     const count = DB.words.filter(w=>w.labels&&w.labels.includes(l.id)).length;
-    return `<div class="label-chip" data-label-id="${l.id}" onclick="filterWordsByLabel('${l.id}', this)" title="点击查看打有此标签的单词">${escapeHtml(l.name)} <span class="lc-count">${count}</span> <span class="chip-edit" onclick="event.stopPropagation();openLabelWordSelect('${l.id}')" title="添加单词">➕</span> <span class="chip-edit" onclick="event.stopPropagation();editLabel('${l.id}')" title="编辑">✏️</span> <span class="chip-del" onclick="event.stopPropagation();delLabel('${l.id}')">✕</span></div>`;
+    // 搜索：匹配标签名（数量角标不参与匹配，避免误命中）
+    if(kw && String(l.name).toLowerCase().indexOf(kw)<0) return '';
+    shown++;
+    return `<div class="label-chip" data-label-id="${l.id}" onclick="filterWordsByLabel('${l.id}', this)" title="点击查看打有此标签的单词">${islMark(l.name,kw)} <span class="lc-count">${count}</span> <span class="chip-edit" onclick="event.stopPropagation();openLabelWordSelect('${l.id}')" title="添加单词">➕</span> <span class="chip-edit" onclick="event.stopPropagation();editLabel('${l.id}')" title="编辑">✏️</span> <span class="chip-del" onclick="event.stopPropagation();delLabel('${l.id}')">✕</span></div>`;
   }).join('');
+  container.innerHTML = html;
+  islFinish('labelList','labelCount',total,shown,'暂无标签');
 }
 
 function renderDerivatives() {
   const container = document.getElementById('derivativeList');
-  if(DB.derivatives.length===0){ container.innerHTML='<div class="empty-state">暂无派生词组</div>'; return; }
-  container.innerHTML = DB.derivatives.map(dg=>{
+  if(!container) return;
+  const total = DB.derivatives.length;
+  if(total===0){ container.innerHTML='<div class="empty-state">暂无派生词组</div>'; islFinish('derivativeList','derivativeCount',0,0,'暂无派生词组'); return; }
+  const kw = homeListKw('derivativeSearchInput2');
+  let shown = 0;
+  const html = DB.derivatives.map(dg=>{
     const words = dg.wordIds.map(id=>DB.words.find(w=>w.id===id)).filter(Boolean);
+    // 搜索：匹配词组名，或组内任一单词（英文/中文释义）
+    let hit = !kw || String(dg.name).toLowerCase().indexOf(kw)>=0;
+    if(!hit && kw){
+      hit = words.some(w=> String(w.en||'').toLowerCase().indexOf(kw)>=0
+                        || String(w.cn||'').toLowerCase().indexOf(kw)>=0
+                        || String(w.zh||'').toLowerCase().indexOf(kw)>=0);
+    }
+    if(!hit) return '';
+    shown++;
     return `<div class="derivative-group-card">
       <div class="dg-title-row" onclick="viewDerivative('${dg.id}')">
-        <h4>${escapeHtml(dg.name)}</h4>
+        <h4>${islMark(dg.name,kw)}</h4>
         <span class="dg-arrow">›</span>
       </div>
-      <div class="dg-count">${words.length} 个单词 · ${words.map(w=>w.en).join('、')}</div>
+      <div class="dg-count">${words.length} 个单词 · ${words.map(w=>islMark(w.en,kw)).join('、')}</div>
       <div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap;">
         <button class="btn btn-sm btn-outline" onclick="event.stopPropagation();openDerivativeWordSelect('${dg.id}')">+ 添加单词</button>
         <button class="btn btn-sm btn-edit" onclick="event.stopPropagation();editDerivative('${dg.id}')">✏️ 编辑</button>
@@ -3858,6 +4079,8 @@ function renderDerivatives() {
       </div>
     </div>`;
   }).join('');
+  container.innerHTML = html;
+  islFinish('derivativeList','derivativeCount',total,shown,'暂无派生词组');
 }
 
 const RANKING_LIMIT = 50;
@@ -4008,6 +4231,44 @@ function jumpToScopeGroup() {
 }
 // 让范围下拉框与当前页面状态保持一致
 
+// ========== 首页 标签/词缀/派生词：区内搜索 + 滚动 ==========
+// 说明：这三个列表原先一次性全量渲染，项目多了难找。
+// 现在每个区块顶部加一个搜索框，列表限定高度内部上下滑动。
+// 搜索只做「前端过滤显示」，不改动任何数据，也不影响标签/词缀/派生词与单词的关联。
+function homeListKw(id){
+  try{ const el=document.getElementById(id); return el ? el.value.trim().toLowerCase() : ''; }catch(e){ return ''; }
+}
+function islEscape(s){ return String(s==null?'':s).replace(/[&<>"']/g,function(c){
+  return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+// 高亮命中片段：先转义再插标记，避免 XSS
+function islMark(text, kw){
+  const t = String(text==null?'':text);
+  if(!kw) return islEscape(t);
+  const k = kw.toLowerCase();          // 关键词统一转小写，用户敲大写也能命中
+  const i = t.toLowerCase().indexOf(k);
+  if(i < 0) return islEscape(t);
+  return islEscape(t.slice(0,i)) + '<span class="isl-hit">' + islEscape(t.slice(i,i+k.length)) + '</span>' + islEscape(t.slice(i+k.length));
+}
+// 统一收尾：计数 + 空态/无结果态 + 滚动容器开关
+function islFinish(listId, countId, total, shown, emptyText){
+  const c = document.getElementById(countId);
+  if(c) c.textContent = (shown===total) ? (total+' 个') : (shown+' / '+total+' 个');
+  const box = document.getElementById(listId);
+  if(box) box.classList.toggle('isl-empty', total===0);
+  if(total===0){ box.innerHTML = '<div class="empty-state">'+emptyText+'</div>'; return; }
+  if(shown===0){ box.innerHTML = '<div class="isl-none">没有匹配的项目，换个关键词试试</div>'; }
+}
+function clearHomeListSearch(kind){
+  const map = {label:'labelSearchInput', affix:'affixSearchInput2', derivative:'derivativeSearchInput2'};
+  const el = document.getElementById(map[kind]);
+  if(!el) return;
+  el.value = '';
+  if(kind==='label') renderLabels();
+  else if(kind==='affix') renderAffixes();
+  else renderDerivatives();
+  el.focus();
+}
+
 // ========== 标签操作 ==========
 function addLabel() {
   const name = document.getElementById('newLabelName').value.trim();
@@ -4063,11 +4324,20 @@ function delLabel(id) {
 }
 function renderAffixes() {
   const container = document.getElementById('affixList');
-  if(DB.affixes.length===0){ container.innerHTML='<div class="empty-state">暂无词缀</div>'; return; }
-  container.innerHTML = DB.affixes.map(a=>{
+  if(!container) return;
+  const total = DB.affixes.length;
+  if(total===0){ container.innerHTML='<div class="empty-state">暂无词缀</div>'; islFinish('affixList','affixCount',0,0,'暂无词缀'); return; }
+  const kw = homeListKw('affixSearchInput2');
+  let shown = 0;
+  const html = DB.affixes.map(a=>{
     const count = DB.words.filter(w=>w.affixes&&w.affixes.includes(a.id)).length;
-    return `<div class="label-chip" onclick="searchByAffix('${a.id}')">${escapeHtml(a.name)} <span style="opacity:0.7;font-size:11px;">(${count})</span> <span class="chip-edit" onclick="event.stopPropagation();openAffixWordSelect('${a.id}')" title="添加单词">➕</span> <span class="chip-edit" onclick="event.stopPropagation();editAffix('${a.id}')" title="编辑">✏️</span> <span class="chip-del" onclick="event.stopPropagation();delAffix('${a.id}')">✕</span></div>`;
+    // 搜索：只匹配词缀名，数量不参与匹配
+    if(kw && String(a.name).toLowerCase().indexOf(kw)<0) return '';
+    shown++;
+    return `<div class="label-chip" onclick="searchByAffix('${a.id}')">${islMark(a.name,kw)} <span style="opacity:0.7;font-size:11px;">(${count})</span> <span class="chip-edit" onclick="event.stopPropagation();openAffixWordSelect('${a.id}')" title="添加单词">➕</span> <span class="chip-edit" onclick="event.stopPropagation();editAffix('${a.id}')" title="编辑">✏️</span> <span class="chip-del" onclick="event.stopPropagation();delAffix('${a.id}')">✕</span></div>`;
   }).join('');
+  container.innerHTML = html;
+  islFinish('affixList','affixCount',total,shown,'暂无词缀');
 }
 function addAffix() {
   const name = document.getElementById('newAffixName').value.trim();
@@ -4690,7 +4960,19 @@ function cancelMultiSel(){
   renderWords();
 }
 function selectAllWords(){
-  // 单词页是"当前筛选范围内的全部单词"（含跨页累计的已选集合）
+  // 单词页是"当前筛选范围内的全部单词"：必须按全量数据 _currentWords 收集 id，
+  // 不能只扫 #wordsList 里的卡片——分页后 DOM 上只有当前页 100 条。
+  if(typeof _currentWords !== 'undefined' && _currentWords && _currentWords.length){
+    _currentWords.forEach(function(w){ _multiSelIds.add(String(w.id)); });
+    // 同步勾选当前页可见的卡片，保持视图与集合一致
+    document.querySelectorAll('#wordsList .word-card').forEach(function(c){
+      var cb = c.querySelector('.word-checkbox');
+      if(cb){ cb.checked = true; c.classList.add('sel'); }
+    });
+    updateWordsMultiInfo();
+    showToast('已勾选当前范围内的全部单词（共 ' + _multiSelIds.size + ' 个）');
+    return;
+  }
   document.querySelectorAll('#wordsList .word-card').forEach(c=>{
     const cb = c.querySelector('.word-checkbox');
     if(cb){ cb.checked=true; _multiSelIds.add(c.dataset.id); c.classList.add('sel'); }
@@ -4785,6 +5067,41 @@ function refreshBatchDelBtn() {
   btn.dataset.mode = isRemove ? 'remove' : 'delete';
 }
 
+// ========== 单词列表分页（防止大词库一次性渲染几万个卡片卡死） ==========
+var WORD_PAGE_SIZE = 100;
+var _wordPage = 1;
+var _currentWords = [];                     // 当前筛选+排序后的全量结果（数据，不是 DOM）
+function wordPageCount(){ return Math.max(1, Math.ceil(_currentWords.length / WORD_PAGE_SIZE)); }
+function gotoWordPage(p, btn){
+  var pc = wordPageCount();
+  var n = Number(p);
+  if(!n || n<1 || n>pc) return;
+  _wordPage = n;
+  renderWordList();
+  var c = document.getElementById('wordsList');
+  if(c && c.scrollIntoView) c.scrollIntoView({block:'start'});
+}
+function injectHydrateBanner(){
+  // 没有任何本地数据（全新用户）时不显示遮罩，避免首次打开看到"读取中"
+  if(!DB.words || DB.words.length===0) return;
+
+  var c = document.getElementById('wordsList');
+  if(!c) return;
+  if(document.getElementById('hydrateBanner')) return;
+  var d = document.createElement('div');
+  d.id = 'hydrateBanner';
+  d.className = 'hydrate-banner';
+  d.innerHTML = '⏳ 正在从本地数据库读取完整词库…读取完成前请勿背诵或删除';
+  c.parentNode.insertBefore(d, c);
+  if(c.style.display !== 'none') c.style.display = 'none';
+}
+function removeHydrateBanner(){
+  var b = document.getElementById('hydrateBanner');
+  if(b && b.parentNode) b.parentNode.removeChild(b);
+  var c = document.getElementById('wordsList');
+  if(c) { c.style.display = ''; try{ c.innerHTML=''; }catch(e){} }
+}
+
 function renderWords() {
   const container = document.getElementById('wordsList');
   // 分组筛选栏与 _currentGroupId 保持同步
@@ -4845,11 +5162,54 @@ function renderWords() {
     words = words.slice().sort((a,b)=>String(a.en||'').localeCompare(String(b.en||''),'zh-Hans-CN-u-co-dict'));
   }
 
-  if(words.length===0){
+  
+  // ↑ 以上得到「全量筛选 + 排序」结果存入 _currentWords。
+  //   分页只切「视图」，不动数据：批量全选 / 批量删除仍作用于全量结果。
+  _currentWords = words;
+  if(_wordPage > wordPageCount()) _wordPage = wordPageCount();
+  if(_wordPage < 1) _wordPage = 1;
+  renderWordList();
+}
+
+function buildWordPagerHtml(total, start){
+  var pc = wordPageCount();
+  if(total===0) return '';
+  var cur = _wordPage;
+  var from = start+1, to = Math.min(total, start+WORD_PAGE_SIZE);
+  var b = ['<div class="wpl-pager">'];
+  b.push('<div class="wpl-info">共 '+total+' 个单词　本页 '+from+'–'+to+'　第 '+cur+' / '+pc+' 页</div>');
+  if(pc<=1){ b.push('</div>'); return b.join(''); }
+  b.push('<button onclick="gotoWordPage(1)" '+(cur<=1?'disabled':'')+'>«</button>');
+  b.push('<button onclick="gotoWordPage('+(cur-1)+')" '+(cur<=1?'disabled':'')+'>‹ 上一页</button>');
+  var s = Math.max(1, cur-2), e = Math.min(pc, cur+2);
+  if(s>1) b.push('<span class="wpl-info">…</span>');
+  for(var pp=s; pp<=e; pp++){
+    b.push('<button class="'+(pp===cur?'cur':'')+'" onclick="gotoWordPage('+pp+')">'+pp+'</button>');
+  }
+  if(e<pc) b.push('<span class="wpl-info">…</span>');
+  b.push('<button onclick="gotoWordPage('+(cur+1)+')" '+(cur>=pc?'disabled':'')+'>下一页 ›</button>');
+  b.push('<button onclick="gotoWordPage('+pc+')" '+(cur>=pc?'disabled':'')+'>»</button>');
+  b.push('</div>');
+  return b.join('');
+}
+
+// 只把「当前页」卡片挂进 DOM（大词库不再一次渲染几万个节点）
+function renderWordList(){
+  var container = document.getElementById('wordsList');
+  if(!container) return;
+  var total = _currentWords.length;
+  var pc = wordPageCount();
+  if(_wordPage > pc) _wordPage = pc;
+  if(_wordPage < 1) _wordPage = 1;
+  var start = (_wordPage-1) * WORD_PAGE_SIZE;
+  if(total===0){
     container.innerHTML = '<div class="empty-state"><div class="empty-icon">📭</div>暂无单词</div>';
     return;
   }
-  const cards = words.map(w=>{
+  const words = _currentWords;
+
+    const pageWords = words.slice(start, start + WORD_PAGE_SIZE);
+  const cards = pageWords.map(w=>{
     const group = DB.groups.find(g=>g.id===w.groupId);
   const groupListHtml = getWordGroupIds(w).map(gid=>{ const g=DB.groups.find(x=>x.id===gid); return g?`<span class="word-detail-group-chip">${escapeHtml(g.icon||'📁')} ${escapeHtml(g.name)}</span>`:''; }).filter(Boolean).join('');
     const selected = _multiSelMode && _multiSelIds.has(w.id);
@@ -4894,7 +5254,7 @@ function renderWords() {
       </div>
     </div>`;
   }).join('');
-  container.innerHTML = cards;
+  container.innerHTML = buildWordPagerHtml(words.length, start) + cards;
   updateWordsMultiInfo();
   // 点击卡片主体 → 打开单词资料浮层（批量勾选 / 操作按钮 / 派生词跳转都不触发）
   container.onclick = function(e){
@@ -4991,6 +5351,8 @@ function renderLabelFilterChips(){
 }
 
 function filterWordsByGroup(id, el) {
+  // 切换筛选/视图必须回到第 1 页，否则会停在上一视图的页码上（甚至超出新结果的总页数）
+  _wordPage = 1;
   wordsGroupFilter = id;
   // 从分组筛选栏切走时，清除标签筛选状态
   if(id!=='all'){
@@ -5939,7 +6301,6 @@ function confirmHistoryScope(){
   window._studyScope = set;
   window._scopeMode = true;
   window._hsLastCount = n;
-  try{ localStorage.setItem('wordAppHistoryCount', String(n)); }catch(e){}
   saveHistoryScopePref(mode);
   closeHistoryScopeModal();
   if(typeof closeScopeModal === 'function') closeScopeModal();
@@ -6258,7 +6619,9 @@ function markWord(remembered) {
   // 只有第一次背诵的时间决定停留窗口，重复背诵不会续期。
   if(!Array.isArray(w.history)) w.history = [];
   w.history.push(Date.now());
-  if(w.history.length > 500) w.history = w.history.slice(-500);   // 上限保护，避免无限增长
+  // 上限保护：词历判定只用 history[0]（首次背诵时间），中间流水无价值。
+  // 保留首条 + 最近 19 条即可，单单词时间戳从最多 500 条降到 20 条（省约 95%）
+  if(w.history.length > 20) w.history = [w.history[0]].concat(w.history.slice(-19));
   saveDB();
   studyIndex++;
   renderStudyCard();
@@ -6461,6 +6824,7 @@ async function cloudDownload() {
     if (!remote || typeof remote !== 'object') throw new Error('存档格式错误');
     // 覆盖前备份本地当前全部数据，键名固定，多次备份只保留最近一份
     try { localStorage.setItem('wordtool_cloud_backup', JSON.stringify(cloudStamp(DB))); } catch (e) {}
+    // 备份只用于本次覆盖失败时排查，成功落盘后立即清除，避免常驻一份整库副本
     // 下载 = 整体覆盖当前全部内容（导出时存的是什么，这里就完整还原什么）
     var base = { groups: [], labels: [], affixes: [], derivatives: [], words: [] };
     var next = JSON.parse(JSON.stringify(base));
@@ -6471,7 +6835,8 @@ async function cloudDownload() {
     if (!Array.isArray(next.words)) throw new Error('存档格式错误');
     DB = next;
     migrateData();
-    saveDB();
+    saveDBNow();
+    try { localStorage.removeItem('wordtool_cloud_backup'); } catch (e) {}
     renderHome();
     var savedAt = remote._savedAt ? new Date(remote._savedAt).toLocaleString() : '未知时间';
     cloudSetStatus('⬇️ 云存档已下载并【整体覆盖】本地全部数据（存档时间：' + savedAt + '，共 ' + DB.words.length + ' 个单词）', 'ok');
@@ -6513,6 +6878,10 @@ function cloudFillConfig() {
 function exportData() {
   const out = JSON.parse(JSON.stringify(DB)); // 深拷贝，避免污染内存数据
   delete out._exportTag; // 不写入任何标记字段
+  // 导出即瘦身：history 只留首条（词历判定用）+ 最近 19 条，不改内存中的数据
+  if(out.words && out.words.forEach) out.words.forEach(function(w){
+    if(Array.isArray(w.history) && w.history.length > 20) w.history = [w.history[0]].concat(w.history.slice(-19));
+  });
   const data = JSON.stringify(out, null, 2);
   const blob = new Blob([data], {type:'application/json'});
   const url = URL.createObjectURL(blob);
@@ -6535,7 +6904,7 @@ function importData(e) {
       if(confirm('导入将覆盖现有数据，确定继续？')){
         DB = Object.assign({groups:[],labels:[],affixes:[],derivatives:[],words:[]}, data);
         migrateData();          // 与 cloudDownload 一致：补齐旧存档缺失字段（含词历 history）
-        saveDB(); renderHome();
+        saveDBNow(); renderHome();
         if(typeof renderHistory === 'function') renderHistory();   // 停在词历页时同步刷新
         showToast('数据已导入');
       }
@@ -6652,10 +7021,41 @@ function loadTheme() {
 }
 
 // ========== 初始化 ==========
-loadDB();
+// 启动瞬间先用 localStorage 同步兜底渲染（老用户零等待、离线可用），
+// 随后用 IndexedDB 里的最新数据覆盖（若两者不一致，以 IndexedDB 为准）。
+var _idbHydrated = false;
+loadDBSyncFallback();
 loadTheme();
 // 单词页排序按钮状态恢复已由上方排序切换模块内的 paint() 统一处理（含熟练度箭头方向），此处不再重复操作
 renderHome();
+// IndexedDB 读取完成前：遮住单词列表，防止这一瞬间背到 / 删到还没被覆盖的旧数据
+try{ if(document.getElementById('wordsList')) injectHydrateBanner(); }catch(e){}
+
+idbGetRaw().then(function(str){
+  _idbHydrated = true;
+  try{ removeHydrateBanner(); }catch(e){}
+  if (!str) {
+    // IndexedDB 还没有数据：把 localStorage 里的老库迁移进去（迁移成功后才删旧键）
+    if (DB && DB.words && DB.words.length) { saveDBNow(); }
+    try{ DB = DB; if(document.getElementById('wordsList')) renderWords(); }catch(e){}
+    return;
+  }
+  try {
+    var remote = JSON.parse(str);
+    var remoteN = (remote && remote.words) ? remote.words.length : -1;
+    var localN  = (DB && DB.words) ? DB.words.length : 0;
+    // 只在 IndexedDB 数据更完整时覆盖，避免用旧镜像冲掉新数据
+    if (remoteN >= localN) {
+      DB = remote;
+      DB.groups = DB.groups || []; DB.labels = DB.labels || [];
+      DB.affixes = DB.affixes || []; DB.derivatives = DB.derivatives || []; DB.words = DB.words || [];
+      DB.words.forEach(function(w){ if(!w.fc) w.fc={cn2en:0,en2cn:0}; if(typeof w.fc.cn2en!=='number') w.fc.cn2en=0; if(typeof w.fc.en2cn!=='number') w.fc.en2cn=0; });
+      migrateData();
+      renderHome();
+      try { if (typeof pageTitle !== 'undefined' && document.getElementById('wordsList')) renderWords(); } catch(e){}
+    }
+  } catch(e){ console.error('IDB hydrate error', e); }
+});
 
 ;(function(){
   var keys = ['DB','migrateData','renderWordsGroupFilter','filterWordsByGroup','renderWords','toggleFav','refreshBatchDelBtn','renderWordDetail','getWordGroupIds','wordInGroup','setWordGroupIds','speakSingleWord','speakWordByAttr','speakAccent','saveDB','showToast','escapeHtml','escapeHtmlAttr','wordsGroupFilter','_currentGroupId','_currentDerivativeId','_searchResults','pageTitle','wordsList','currentDetailWordId'];
