@@ -1894,7 +1894,7 @@ body.theme-dark .settings-switch .settings-slider{ background:#555; }
     </div>
     <div class="search-input-wrap" style="margin-bottom:10px;">
       <span>🔍</span>
-      <input type="text" id="labelSearchInput" placeholder="搜索单词..." oninput="renderLabelWordSelect()">
+      <input type="text" id="labelPickSearch" placeholder="搜索单词..." oninput="renderLabelWordSelect()">
     </div>
     <div class="select-list" id="labelWordSelectList"></div>
     <button class="btn btn-primary btn-block" onclick="confirmAddToLabel()" style="margin-top:14px;">确认添加</button>
@@ -1913,7 +1913,7 @@ body.theme-dark .settings-switch .settings-slider{ background:#555; }
     </div>
     <div class="search-input-wrap" style="margin-bottom:10px;">
       <span>🔍</span>
-      <input type="text" id="affixSearchInput" placeholder="搜索单词..." oninput="renderAffixWordSelect()">
+      <input type="text" id="affixPickSearch" placeholder="搜索单词..." oninput="renderAffixWordSelect()">
     </div>
     <div class="select-list" id="affixWordSelectList"></div>
     <button class="btn btn-primary btn-block" onclick="confirmAddToAffix()" style="margin-top:14px;">确认添加</button>
@@ -1929,7 +1929,7 @@ body.theme-dark .settings-switch .settings-slider{ background:#555; }
     </div>
     <div class="search-input-wrap" style="margin-bottom:10px;">
       <span>🔍</span>
-      <input type="text" id="derivativeSearchInput" placeholder="搜索单词..." oninput="renderDerivativeWordSelect()">
+      <input type="text" id="derivativePickSearch" placeholder="搜索单词..." oninput="renderDerivativeWordSelect()">
     </div>
     <div class="select-list" id="derivativeWordSelect"></div>
     <button class="btn btn-primary btn-block" onclick="confirmAddToDerivative()" style="margin-top:14px;">确认添加</button>
@@ -4507,7 +4507,7 @@ function openDerivativeWordSelect(groupId) {
   },300);
 }
 function renderDerivativeWordSelect() {
-  const kw = document.getElementById('derivativeSearchInput').value.trim();
+  const kw = document.getElementById('derivativePickSearch').value.trim();
   let words = DB.words;
   if(kw){
     words = DB.words.filter(w=>w.en.toLowerCase().includes(kw.toLowerCase())||
@@ -4628,7 +4628,7 @@ function openLabelWordSelect(labelId) {
   },300);
 }
 function renderLabelWordSelect() {
-  const kw = document.getElementById('labelSearchInput').value.trim().toLowerCase();
+  const kw = document.getElementById('labelPickSearch').value.trim().toLowerCase();
   let pool = DB.words.slice();
   const labelId = document.getElementById('labelWordSelectTarget').value;
   // 已带该标签的不再显示，避免重复
@@ -4687,7 +4687,7 @@ function openAffixWordSelect(affixId) {
   },300);
 }
 function renderAffixWordSelect() {
-  const kw = document.getElementById('affixSearchInput').value.trim().toLowerCase();
+  const kw = document.getElementById('affixPickSearch').value.trim().toLowerCase();
   let pool = DB.words.slice();
   const affixId = document.getElementById('affixWordSelectTarget').value;
   pool = pool.filter(w=>!(w.affixes&&w.affixes.includes(affixId)));
