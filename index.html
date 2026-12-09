@@ -3580,7 +3580,7 @@ function earliestIndexAtOrAfter(list, from){
 // 做法：history 是追加数组，直接改最早那条的时间戳会篡改真实背诵记录，
 // 因此改为记录偏移量 w.hExt（单位：天）。firstStudyTime 会把它加进去，
 // 于是窗口判定、剩余天数、分组归属全部自动跟着走，其余逻辑一行不用改。
-// 上限：最多续 HISTORY_DAYS 天，防止无限续期把词历变成永久列表。
+// 续期无次数上限：hExt 可无限累加，词历可一直续（用户选择，允许变成长期列表）。
 function historyExtendDays(w){ return (w && Number(w.hExt)) > 0 ? Number(w.hExt) : 0; }
 
 // 取「最早一次背诵」的时间戳；无有效记录返回 0
@@ -3634,8 +3634,13 @@ function historyLeftDays(firstTs){
   const raw = (exitDay - today) / 86400000;
   if(raw <= 0) return 0;
   const left = Math.ceil(raw - 1e-6);   // 浮点容差，避免整天时因精度多算 1
-  // 夹到 HISTORY_DAYS：防未来时间戳（改系统时间等）或过度续期显示异常
-  return left > HISTORY_DAYS ? HISTORY_DAYS : left;
+  // 【关键】续期无次数上限：firstTs 由 firstStudyTime 传入，已含 hExt 偏移，
+  // 所以 exitDay 本就随续期后移，这里绝不能再夹回 HISTORY_DAYS。
+  // 旧写法 return left > HISTORY_DAYS ? HISTORY_DAYS : left 会把续期后的
+  // 「还剩 N 天」一律截回 7（例如 12/6 进入、12/9 查看、已 +1天(9)，
+  // 红框永远显示「还剩 4 天」），与「+1天(N)」的续期进度脱钩。
+  // raw<=0 时上面已 return 0，未来时间戳不会显示负数，无需夹取上限。
+  return left;
 }
 
 function fmtHistoryTime(ts){
@@ -3696,16 +3701,20 @@ function extendHistory(wordId){
   const first = firstStudyTime(w);
   if(!inHistoryWindow(first)){ showToast('这个单词已不在词历里了'); renderHistory(); return; }
   const used = historyExtendDays(w);
-  if(used >= HISTORY_DAYS){
-    showToast('已经续满 '+HISTORY_DAYS+' 天，不能再续了');
-    return;
-  }
+  // 续期无次数上限：每点一次「+1天」起始日后移 1 天，「还剩 N 天」随之 +1。
+  // 只要单词仍在词历窗口内就能继续续；退出窗口后按钮置灰，且上方 inHistoryWindow 已拦截。
   const next = used + 1;
-  showConfirm('给「'+w.en+'」多留 1 天？\n当前还剩 '+historyLeftDays(first)+' 天，续期后剩 '+(historyLeftDays(first)+1)+' 天（已续 '+used+'/'+HISTORY_DAYS+' 天）。', function(){
+  // 注意：historyLeftDays 已把 hExt 计入（firstStudyTime 已加过偏移），
+  // 因此“续期后剩几天”必须拿「未含偏移的原始起始日」再 +1 天来算，
+  // 否则会在已含偏移的基础上再 +1，第 2 次起提示就比实际少（续满时甚至显示「剩 8 天」）。
+  const rawFirst = (function(){ const l=getWordHistory(w); const i=earliestIndexAtOrAfter(l,0); return i<0?0:Number(l[i]); })();
+  const curLeft = historyLeftDays(first);
+  const nextLeft = rawFirst ? historyLeftDays(rawFirst + next * 86400000) : curLeft + 1;
+  showConfirm('给「'+w.en+'」多留 1 天？\n当前还剩 '+curLeft+' 天，续期后剩 '+nextLeft+' 天（已续 '+used+' 天）。', function(){
     w.hExt = next;
     saveDB();
     renderHistory();
-    showToast('已续期：'+w.en+' 多留 1 天（剩 '+(historyLeftDays(first)+1)+' 天）');
+    showToast('已续期：'+w.en+' 多留 1 天（剩 '+historyLeftDays(rawFirst || first)+' 天）');
   });
 }
 
@@ -3731,7 +3740,13 @@ function renderHistory(){
   all.forEach(w=>{
     const r = historyRecordsInWindow(w);
     if(!r) return;
-    const first = r[0];
+    // 【关键】first 必须用 firstStudyTime(w)：它取最早一条记录并叠加 hExt 偏移，
+    // 与续期按钮「+1天(N)」读的 historyExtendDays(w) 同源，续期后
+    // 「进入时间」与「还剩 N 天」同步后移。
+    // 旧写法 const first = r[0] 取「窗口内第一条记录」的原始时间戳：续期只改
+    // w.hExt 不动 history 时间戳，窗口内记录变多时 r[0] 可能取到较晚那条，
+    // 于是出现「+1天(15)」仍配「还剩 4 天」的脱钩。
+    const first = firstStudyTime(w) || r[0];
     items.push({ w: w, times: r, first: first, left: historyLeftDays(first) });
   });
   // 排序：desc=新进在前（首次背诵晚的在前）；asc=快到期在前（首次背诵早的在前）
@@ -3754,7 +3769,7 @@ function renderHistory(){
   }
   if(!items.length){
     listEl.innerHTML = '<div class="empty-state"><div class="empty-icon">🗓</div>词历里还没有单词'
-      + '<div style="font-size:12px;margin-top:6px;">背过的单词会进入词历，满 '+HISTORY_DAYS+' 天固定退出，期间重复背诵不会延长停留</div></div>';
+      + '<div style="font-size:12px;margin-top:6px;">背过的单词会进入词历，满 '+HISTORY_DAYS+' 天退出；重复背诵不延长停留，可点「+1天」无限续期</div></div>';
     return;
   }
 
@@ -3784,10 +3799,11 @@ function renderHistory(){
       // 移出词历按钮：阻止冒泡，避免触发卡片本身的 openWordDetail
       const outBtn = '<button class="hi-out" onclick="event.stopPropagation();removeFromHistory(\''
         + escapeHtmlAttr(w.id) + '\')">移出</button>';
-      // 续期按钮：已续满时置灰不可点，避免用户反复点了没反应却不知原因
+      // 续期按钮：续期无次数上限，不再因「续满」置灰；
+      // 只在单词已不在词历窗口内时置灰（否则会显示一个点了必失败的死按钮）
       const extUsed = historyExtendDays(w);
-      const extBtn = extUsed >= HISTORY_DAYS
-        ? '<button class="hi-extend" disabled title="已续满 '+HISTORY_DAYS+' 天" style="opacity:.45;cursor:not-allowed;">续满</button>'
+      const extBtn = !inHistoryWindow(firstStudyTime(w))
+        ? '<button class="hi-extend" disabled title="已退出词历" style="opacity:.45;cursor:not-allowed;">已退出</button>'
         : '<button class="hi-extend" onclick="event.stopPropagation();extendHistory(\''
           + escapeHtmlAttr(w.id) + '\')">+1天' + (extUsed ? '('+extUsed+')' : '') + '</button>';
       const btns = '<span class="hi-btns">' + extBtn + outBtn + '</span>';
@@ -6684,6 +6700,19 @@ function showAnswer() {
     if(w) triggerStudySpeak(w.en);
   }
 }
+// 是否属于「背诵榜」发起的背诵：只看当前背诵范围是否等于背诵榜名单。
+// 不依赖任何 window 临时标记，因此不会被 switchPage 内部的 startStudy() 空跑清掉；
+// 范围不存在时返回 false（普通入口正常记分）。
+function isBoardStudyMode(){
+  const set = window._studyScope;
+  if(!set || set.size === 0) return false;
+  const same = function(ids){
+    if(!ids || ids.length !== set.size) return false;
+    for(let i=0;i<ids.length;i++){ if(!set.has(ids[i])) return false; }
+    return true;
+  };
+  return same(getBoardIds('en2cn')) || same(getBoardIds('cn2en'));
+}
 function markWord(remembered) {
   const w = studyQueue[studyIndex];
   if(!w) return;
@@ -6691,14 +6720,18 @@ function markWord(remembered) {
   if(studyCurrentShown === false) return;
   studyCurrentShown = false;
   // 等级积分：记住 +1，忘记 −1（最低 0，不倒扣成负分）；等级由净得分决定
+  // 背诵榜来的单词：等级（studyCount）完全不动 = 不记熟练度；
+  // 但「记住」时忘记次数 fc 照常 −0.5，这样从榜上背熟后会自动掉出榜。
+  // 普通入口（背诵本组等）与原来完全一致：记住 +1 / 忘记 −1，fc 对应 −0.5 / +1。
   if(!w.studyCount) w.studyCount = 0;
   const fc = getFc(w, studyMode);
+  const fromBoard = isBoardStudyMode();
   if(remembered){
-    w.studyCount = w.studyCount + 1;                          // 记住 +1 分
-    fc[studyMode] = Math.max(0, +(fc[studyMode] - 0.5).toFixed(1));   // 记对一次 −0.5
+    if(!fromBoard) w.studyCount = w.studyCount + 1;                   // 记住 +1 分（背诵榜上不加）
+    fc[studyMode] = Math.max(0, +(fc[studyMode] - 0.5).toFixed(1));   // 记对一次 −0.5（榜上也扣）
   } else {
-    w.studyCount = Math.max(0, w.studyCount - 1);             // 忘记 −1 分，但不到 0 以下
-    fc[studyMode] = fc[studyMode] + 1;                 // 忘记一次 +1
+    if(!fromBoard) w.studyCount = Math.max(0, w.studyCount - 1);      // 忘记 −1 分，但不到 0 以下
+    if(!fromBoard) fc[studyMode] = fc[studyMode] + 1;          // 忘记一次 +1（榜上不凭空涨榜）
   }
   // 词历：记录本次背诵时间（毫秒时间戳，只追加不覆盖）。
   // 只有第一次背诵的时间决定停留窗口，重复背诵不会续期。
