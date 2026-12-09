@@ -1368,6 +1368,12 @@ body.theme-dark .settings-switch .settings-slider{ background:#555; }
         <span class="section-arrow" id="arrow-secGroup">▾</span>
       </div>
       <div class="section-body" id="secGroup">
+        <div class="isl-box">
+          <span class="isl-icon">🔍</span>
+          <input type="text" id="groupSearchInput" placeholder="搜索分组名…" oninput="renderHome()" autocomplete="off">
+          <span class="isl-count" id="groupCount">0 个</span>
+          <button class="isl-clear" onclick="clearHomeListSearch('group')" title="清空">✕</button>
+        </div>
         <div class="group-grid" id="groupGrid"></div>
       </div>
             <div class="section-head" onclick="toggleSection('secLabel')">
@@ -1463,7 +1469,7 @@ body.theme-dark .settings-switch .settings-slider{ background:#555; }
         <button id="orderAscBtn" class="order-btn active" title="按字母 A→Z 排序">A→Z</button>
         <button id="orderShuffleBtn" class="order-btn" title="随机打乱">🔀</button>
         <button id="orderLevelBtn" class="order-btn" title="按熟练度排序（再次点击切换升/降）">熟练度 <span id="orderLevelArrow" style="font-size:11px;">↑</span></button>
-        <button id="orderContentBtn" class="order-btn" title="按内容完整度排序：短语3分+例句2分+备注1分，可叠加（再次点击切换 高→低 / 低→高）">📝 内容 <span id="orderContentArrow" style="font-size:11px;">↓</span></button>
+        <button id="orderContentBtn" class="order-btn" title="点击只显示有内容的单词，按内容完整度由高到低（短语3+例句2+备注1）">📝 内容 <span id="orderContentArrow" style="font-size:11px;">↓</span></button>
       </div>
       <button class="btn btn-sm btn-outline" id="wordsMultiEnter" onclick="enterMultiSel()">☑️ 批量删除单词</button>
     </div>
@@ -4034,11 +4040,16 @@ function applyCollapseState(){
 function renderHome() {
   // 分组
   const grid = document.getElementById('groupGrid');
-  if(DB.groups.length===0){
+  const gTotal = DB.groups.length; let gShown = 0;
+  if(gTotal===0){
     grid.classList.add('isl-empty');
     grid.innerHTML = '<div class="empty-state" style="grid-column:1/-1"><div class="empty-icon">📭</div>还没有分组，点击右上角创建</div>';
+    islFinish('groupGrid','groupCount',0,0,'暂无分组');
   } else {
+    const gKw = homeListKw('groupSearchInput');   // 只按分组名匹配，大小写不敏感
     grid.innerHTML = DB.groups.map(g=>{
+      if(gKw && String(g.name).toLowerCase().indexOf(gKw)<0) return '';
+      gShown++;
       const count = DB.words.filter(w=>wordInGroup(w, g.id)).length;
       return `<div class="group-card${count ? '' : ' group-card--empty'}" onclick="openGroup('${g.id}')">
         <div class="group-del" onclick="event.stopPropagation();delGroup('${g.id}')">🗑</div>
@@ -4053,6 +4064,7 @@ function renderHome() {
       </div>`;
     }).join('');
     grid.classList.remove('isl-empty');
+    islFinish('groupGrid','groupCount',gTotal,gShown,'暂无分组');
   }
   // 标签
   renderLabels();
@@ -4299,11 +4311,12 @@ function islFinish(listId, countId, total, shown, emptyText){
   if(shown===0){ box.innerHTML = '<div class="isl-none">没有匹配的项目，换个关键词试试</div>'; }
 }
 function clearHomeListSearch(kind){
-  const map = {label:'labelSearchInput', affix:'affixSearchInput2', derivative:'derivativeSearchInput2'};
+  const map = {group:'groupSearchInput', label:'labelSearchInput', affix:'affixSearchInput2', derivative:'derivativeSearchInput2'};
   const el = document.getElementById(map[kind]);
   if(!el) return;
   el.value = '';
-  if(kind==='label') renderLabels();
+  if(kind==='group') renderHome();
+  else if(kind==='label') renderLabels();
   else if(kind==='affix') renderAffixes();
   else renderDerivatives();
   el.focus();
@@ -4972,8 +4985,8 @@ function saveWord() {
   } else {
     const nw = {id:genId(), groupId, groupIds:selectedGroupIds, en, phonetic, poses, phrases, examples, labels, affixes, forgetCount:0,
       studyCount:0,
-      notes: notesNow.length? notesNow : []};
-    DB.words.push(nw);
+      notes: notesNow.length? notesNow : [],
+      };    DB.words.push(nw);
   }
   saveDB(); closeModal('modalAddWord'); renderHome();
   clearDraft();  // 保存成功，清除草稿
@@ -5188,13 +5201,16 @@ function renderWords() {
   document.getElementById('pageTitle').textContent = title;
 
   // 单词页排序：asc=A→Z 字典序 / shuffle=随机打乱 / levelAsc=熟练度由低到高 / levelDesc=熟练度由高到低
-  //            contentAsc=内容权重由低到高 / contentDesc=内容权重由高到低（短语3+例句2+备注1，可叠加）
+  //            contentDesc=只显示有内容的单词 + 内容权重由高到低（短语3+例句2+备注1，可叠加）
   const order = (localStorage.getItem('wordPageOrder')||'asc');
-  if(order==='contentDesc' || order==='contentAsc'){
-    // 主序：内容权重；次序：A→Z 字典序（保证同权重时顺序稳定、可预期）
+  // 「内容排序」自动只显示有内容的单词（短语/例句/备注至少有一项）
+  // 「按内容排序↓」是唯一的内容排序态，点一次即生效，没有升序（↑）这一档
+  if(order === 'contentDesc'){
+    words = words.filter(function(w){ return contentWeight(w) > 0; });
+    // 主序：内容权重 由高到低；次序：A→Z 字典序（同权重时顺序稳定、可预期）
     words = words.slice().sort((a,b)=>{
       const ca = contentWeight(a), cb = contentWeight(b);
-      if(ca !== cb) return order==='contentDesc' ? (cb - ca) : (ca - cb);
+      if(ca !== cb) return cb - ca;
       return String(a.en||'').localeCompare(String(b.en||''),'zh-Hans-CN-u-co-dict');
     });
   }else if(order==='shuffle'){
@@ -7050,15 +7066,15 @@ document.addEventListener('DOMContentLoaded', function() {
     ascBtn.classList.toggle('active',  o === 'asc');
     shufBtn.classList.toggle('active', o === 'shuffle');
     lvBtn.classList.toggle('active',   o === 'levelAsc' || o === 'levelDesc');
-    if(ctBtn) ctBtn.classList.toggle('active', o === 'contentAsc' || o === 'contentDesc');
+    if(ctBtn) ctBtn.classList.toggle('active', o === 'contentDesc');
     if(lvArrow) lvArrow.textContent = (o === 'levelDesc') ? '↓' : '↑';
-    if(ctArrow) ctArrow.textContent = (o === 'contentAsc') ? '↑' : '↓';
+    if(ctArrow) ctArrow.textContent = '↓';   // 内容排序只有降序一档，无 ↑
     lvBtn.title = (o === 'levelDesc')
       ? '按熟练度排序：当前 由高到低，点击切换为 由低到高'
       : '按熟练度排序：当前 由低到高，点击切换为 由高到低';
-    if(ctBtn) ctBtn.title = (o === 'contentAsc')
-      ? '按内容完整度排序：当前 由低到高，点击切换为 由高到低（短语3+例句2+备注1）'
-      : '按内容完整度排序：当前 由高到低，点击切换为 由低到高（短语3+例句2+备注1）';
+    if(ctBtn) ctBtn.title = (o === 'contentDesc')
+      ? '内容排序：已只显示有内容的单词，按内容完整度由高到低（短语3+例句2+备注1）；点 A→Z / 乱序 / 熟练度 退出'
+      : '点击只显示有内容的单词，按内容完整度由高到低（短语3+例句2+备注1）';
   }
 
   function applyWordOrder(o){
@@ -7076,10 +7092,10 @@ document.addEventListener('DOMContentLoaded', function() {
     applyWordOrder(next);
   });
   if(ctBtn) ctBtn.addEventListener('click', function(){
-    var cur = localStorage.getItem('wordPageOrder') || 'asc';
-    // 已在内容模式：反向切换；否则进入默认的「由高到低」（有内容的排前面）
-    var next = (cur === 'contentAsc') ? 'contentDesc' : 'contentDesc';
-    applyWordOrder(next);
+    // 只有一种内容排序：只显示有内容的单词 + 内容权重由高到低（↓）
+    // 没有「由低到高（↑）」这一档；已在内容排序时重复点击不产生任何切换
+    if(localStorage.getItem('wordPageOrder') === 'contentDesc') return;
+    applyWordOrder('contentDesc');
   });
 
   // 初始化：恢复上次排序状态（含箭头方向）
