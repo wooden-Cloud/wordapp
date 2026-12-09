@@ -144,8 +144,38 @@ body {
 }
 .search-tab.active { background:var(--primary); color:#fff; border-color:var(--primary); }
 
-/* 分组卡片 */
-.group-grid { display:grid; grid-template-columns:repeat(2,1fr); gap:10px; margin-bottom:16px; }
+/* 分组卡片：卡片样式保持原样（方块状），只改排列方式为同一行横向排列 */
+.group-grid {
+  display:flex; flex-direction:row; flex-wrap:nowrap;
+  gap:10px; margin-bottom:16px;
+  overflow-x:auto;
+  overflow-y:visible;
+  -webkit-overflow-scrolling:touch;
+  scrollbar-width:none; overscroll-behavior-x:contain;
+  scroll-snap-type:x proximity;
+  /* 底部留白：避免滚动容器把卡片底部（调入单词按钮下边框）切掉 */
+  padding-bottom:8px;
+  align-items:flex-start;
+}
+.group-grid::-webkit-scrollbar { display:none; }
+/* 方块卡片：固定宽高、不压缩不拉伸，与原网格中的方块一致
+   注意：高度用 min-height 而非 height，内容变多时卡片跟着长高，不会裁掉底部按钮 */
+.group-grid > .group-card {
+  flex:0 0 46%; max-width:180px; min-width:140px;
+  min-height:132px; height:auto; box-sizing:border-box;
+  display:flex; flex-direction:column; align-items:flex-start;
+  scroll-snap-align:start;
+  margin-bottom:0;
+}
+/* 底部按钮区：不被压缩、不被自身裁切，保证下边框与圆角完整 */
+.group-card .group-card-actions {
+  margin-top:auto; flex:0 0 auto;
+  padding-top:8px; padding-bottom:2px; overflow:visible;
+}
+.group-card .group-card-actions .btn {
+  width:100%; box-sizing:border-box; overflow:visible;
+}
+.group-card { padding-bottom:16px; }
 .group-card {
   background:#fff; border-radius:var(--radius); padding:14px;
   box-shadow:var(--card-shadow); cursor:pointer; position:relative;
@@ -240,6 +270,13 @@ transition:transform .15s;
     margin-right:auto; min-width:0;
   }
   .words-toolbar .order-toggle .order-btn{ flex:1 1 0; min-width:0; }
+  /* 排序方式多时不再挤在一起：保持同一行，超出部分左右滑动 */
+  .words-toolbar .order-toggle{
+    flex-wrap:nowrap; overflow-x:auto; -webkit-overflow-scrolling:touch;
+    scrollbar-width:none; overscroll-behavior-x:contain;
+  }
+  .words-toolbar .order-toggle::-webkit-scrollbar{ display:none; }
+  .words-toolbar .order-toggle .order-btn{ flex:0 0 auto; white-space:nowrap; }
   .words-toolbar > .btn{
     flex:0 0 auto; white-space:nowrap; margin-left:auto;
   }
@@ -1426,6 +1463,7 @@ body.theme-dark .settings-switch .settings-slider{ background:#555; }
         <button id="orderAscBtn" class="order-btn active" title="按字母 A→Z 排序">A→Z</button>
         <button id="orderShuffleBtn" class="order-btn" title="随机打乱">🔀</button>
         <button id="orderLevelBtn" class="order-btn" title="按熟练度排序（再次点击切换升/降）">熟练度 <span id="orderLevelArrow" style="font-size:11px;">↑</span></button>
+        <button id="orderContentBtn" class="order-btn" title="按内容完整度排序：短语3分+例句2分+备注1分，可叠加（再次点击切换 高→低 / 低→高）">📝 内容 <span id="orderContentArrow" style="font-size:11px;">↓</span></button>
       </div>
       <button class="btn btn-sm btn-outline" id="wordsMultiEnter" onclick="enterMultiSel()">☑️ 批量删除单词</button>
     </div>
@@ -3997,11 +4035,12 @@ function renderHome() {
   // 分组
   const grid = document.getElementById('groupGrid');
   if(DB.groups.length===0){
+    grid.classList.add('isl-empty');
     grid.innerHTML = '<div class="empty-state" style="grid-column:1/-1"><div class="empty-icon">📭</div>还没有分组，点击右上角创建</div>';
   } else {
     grid.innerHTML = DB.groups.map(g=>{
       const count = DB.words.filter(w=>wordInGroup(w, g.id)).length;
-      return `<div class="group-card" onclick="openGroup('${g.id}')">
+      return `<div class="group-card${count ? '' : ' group-card--empty'}" onclick="openGroup('${g.id}')">
         <div class="group-del" onclick="event.stopPropagation();delGroup('${g.id}')">🗑</div>
         <div class="group-edit" onclick="event.stopPropagation();editGroup('${g.id}')">✏️</div>
         <div class="group-icon">${g.icon||'📖'}</div>
@@ -4013,6 +4052,7 @@ function renderHome() {
         </div>
       </div>`;
     }).join('');
+    grid.classList.remove('isl-empty');
   }
   // 标签
   renderLabels();
@@ -5148,8 +5188,16 @@ function renderWords() {
   document.getElementById('pageTitle').textContent = title;
 
   // 单词页排序：asc=A→Z 字典序 / shuffle=随机打乱 / levelAsc=熟练度由低到高 / levelDesc=熟练度由高到低
+  //            contentAsc=内容权重由低到高 / contentDesc=内容权重由高到低（短语3+例句2+备注1，可叠加）
   const order = (localStorage.getItem('wordPageOrder')||'asc');
-  if(order==='shuffle'){
+  if(order==='contentDesc' || order==='contentAsc'){
+    // 主序：内容权重；次序：A→Z 字典序（保证同权重时顺序稳定、可预期）
+    words = words.slice().sort((a,b)=>{
+      const ca = contentWeight(a), cb = contentWeight(b);
+      if(ca !== cb) return order==='contentDesc' ? (cb - ca) : (ca - cb);
+      return String(a.en||'').localeCompare(String(b.en||''),'zh-Hans-CN-u-co-dict');
+    });
+  }else if(order==='shuffle'){
     words = words.slice().sort(()=>Math.random()-0.5);
   }else if(order==='levelAsc' || order==='levelDesc'){
     // 主序：背诵次数；次序：A→Z 字典序（保证同次数时顺序稳定、可预期）
@@ -6538,6 +6586,27 @@ function startStudy() {
   renderStudyCard();
 }
 function shuffleArr(arr){ const a=[...arr]; for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];} return a; }
+
+// ===== 单词页「内容完整度」排序权重：短语 3 分 + 例句 2 分 + 备注 1 分，可叠加（满分 6）=====
+// 只统计「非空」内容：空白字符串、纯空白、空备注文本一律不计分
+function contentWeight(w){
+  if(!w) return 0;
+  let score = 0;
+  try{
+    if(Array.isArray(w.phrases) && w.phrases.some(function(p){ return String(p||'').trim() !== ''; })) score += 3;
+    if(Array.isArray(w.examples) && w.examples.some(function(e){ return String(e||'').trim() !== ''; })) score += 2;
+    // notes 兼容两种形态：对象数组 {text} 与 纯字符串数组
+    var notes = Array.isArray(w.notes) ? w.notes : [];
+    if(notes.length){
+      if(notes.some(function(n){
+        if(n === null || n === undefined) return false;
+        if(typeof n === 'string') return n.trim() !== '';
+        return String(n.text || '').trim() !== '';
+      })) score += 1;
+    }
+  }catch(e){}
+  return score;
+}
 function renderStudyCard() {
   const area = document.getElementById('studyArea');
   document.getElementById('studyProgress').textContent = `${Math.min(studyIndex+1, studyQueue.length)} / ${studyQueue.length}`;
@@ -6972,17 +7041,24 @@ document.addEventListener('DOMContentLoaded', function() {
   var shufBtn  = document.getElementById('orderShuffleBtn');
   var lvBtn    = document.getElementById('orderLevelBtn');
   var lvArrow  = document.getElementById('orderLevelArrow');
+  var ctBtn    = document.getElementById('orderContentBtn');
+  var ctArrow  = document.getElementById('orderContentArrow');
   if(!ascBtn || !shufBtn || !lvBtn) return;
 
   function paint(o){
-    // 同步三个按钮的高亮状态 + 熟练度箭头方向
+    // 同步四个按钮的高亮状态 + 熟练度/内容箭头方向
     ascBtn.classList.toggle('active',  o === 'asc');
     shufBtn.classList.toggle('active', o === 'shuffle');
     lvBtn.classList.toggle('active',   o === 'levelAsc' || o === 'levelDesc');
+    if(ctBtn) ctBtn.classList.toggle('active', o === 'contentAsc' || o === 'contentDesc');
     if(lvArrow) lvArrow.textContent = (o === 'levelDesc') ? '↓' : '↑';
+    if(ctArrow) ctArrow.textContent = (o === 'contentAsc') ? '↑' : '↓';
     lvBtn.title = (o === 'levelDesc')
       ? '按熟练度排序：当前 由高到低，点击切换为 由低到高'
       : '按熟练度排序：当前 由低到高，点击切换为 由高到低';
+    if(ctBtn) ctBtn.title = (o === 'contentAsc')
+      ? '按内容完整度排序：当前 由低到高，点击切换为 由高到低（短语3+例句2+备注1）'
+      : '按内容完整度排序：当前 由高到低，点击切换为 由低到高（短语3+例句2+备注1）';
   }
 
   function applyWordOrder(o){
@@ -6997,6 +7073,12 @@ document.addEventListener('DOMContentLoaded', function() {
     var cur = localStorage.getItem('wordPageOrder') || 'asc';
     // 已在熟练度模式：反向切换；否则进入默认的「由低到高」
     var next = (cur === 'levelAsc') ? 'levelDesc' : 'levelAsc';
+    applyWordOrder(next);
+  });
+  if(ctBtn) ctBtn.addEventListener('click', function(){
+    var cur = localStorage.getItem('wordPageOrder') || 'asc';
+    // 已在内容模式：反向切换；否则进入默认的「由高到低」（有内容的排前面）
+    var next = (cur === 'contentAsc') ? 'contentDesc' : 'contentDesc';
     applyWordOrder(next);
   });
 
