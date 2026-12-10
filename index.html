@@ -1327,57 +1327,6 @@ body.theme-dark .settings-switch .settings-slider{ background:#555; }
 }
 /* 面板标题在滚动时吸顶，始终可见 */
 .theme-panel-title { position:sticky; top:0; z-index:2; background:#fff; padding:2px 0 8px; border-bottom:1px solid var(--border); margin-bottom:10px; }
-
-/* ===== 查读音弹层（独立查询，不改动词库结构） ===== */
-.lk-row { display:flex; gap:8px; align-items:center; margin-bottom:8px; }
-.lk-row input[type="text"] {
-  flex:1 1 auto; min-width:0; padding:9px 12px; box-sizing:border-box;
-  border:1px solid var(--border); border-radius:10px; font-size:15px; outline:none; background:#fff;
-}
-.lk-row input[type="text"]:focus { border-color:var(--primary); }
-.lk-btn {
-  flex:0 0 auto; padding:9px 14px; border:none; border-radius:10px;
-  background:var(--primary); color:#fff; font-size:14px; font-weight:600; cursor:pointer; white-space:nowrap;
-}
-.lk-btn:active { transform:scale(.95); }
-.lk-btn--ghost { background:var(--light-gray); color:var(--text-soft); border:1px solid var(--border); }
-.lk-hint { font-size:12px; color:var(--gray); line-height:1.6; margin:2px 0 10px; }
-.lk-recent { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:10px; }
-.lk-chip {
-  font-size:12px; padding:3px 10px; border-radius:12px; cursor:pointer;
-  background:var(--light-gray); color:var(--dark); border:1px solid var(--border);
-}
-.lk-chip:active { transform:scale(.94); }
-.lk-result { border-top:1px dashed var(--border); padding-top:10px; min-height:64px; }
-.lk-ipa-row { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:6px; }
-.lk-ipa {
-  font-size:19px; font-weight:700; color:var(--primary); font-style:italic;
-  padding:4px 10px; background:rgba(67,97,238,0.08); border-radius:8px; word-break:break-all;
-}
-.lk-icon-btn {
-  flex:0 0 auto; width:34px; height:34px; border:none; border-radius:50%;
-  background:var(--primary); color:#fff; cursor:pointer; font-size:15px; line-height:1;
-  display:flex; align-items:center; justify-content:center;
-  box-shadow:0 2px 6px rgba(67,97,238,0.25); transition:all .15s;
-}
-.lk-icon-btn:active { transform:scale(.88); }
-.lk-icon-btn.speaking { background:var(--danger); animation:pulse 1s infinite; }
-.lk-icon-btn--copy { background:var(--light-gray); color:var(--dark); border:1px solid var(--border); box-shadow:none; }
-.lk-word { font-size:20px; font-weight:700; color:var(--dark); margin-bottom:4px; }
-.lk-line { font-size:13px; color:var(--gray); line-height:1.7; margin:3px 0; }
-.lk-line b { color:var(--primary); font-weight:600; }
-.lk-badge {
-  display:inline-block; font-size:11px; padding:2px 8px; border-radius:10px;
-  background:var(--light-gray); color:var(--gray); border:1px solid var(--border); margin-left:6px;
-}
-.lk-badge--on { background:rgba(6,214,160,0.15); color:#0f9d78; border-color:rgba(6,214,160,0.4); }
-.lk-badge--off { background:rgba(255,209,102,0.2); color:#a67c00; border-color:rgba(255,209,102,0.5); }
-.lk-empty { font-size:13px; color:var(--gray); text-align:center; padding:14px 0; }
-body.theme-dark .lk-row input[type="text"] { background:#2d3436; color:#dfe6e9; border-color:#636e72; }
-body.theme-dark .lk-chip { background:#2d3436; color:#dfe6e9; border-color:#636e72; }
-body.theme-dark .lk-icon-btn--copy { background:#2d3436; color:#dfe6e9; border-color:#636e72; }
-body.theme-dark .lk-ipa { background:rgba(162,155,254,0.15); color:#a29bfe; }
-
 </style>
 </head>
 <body>
@@ -1386,7 +1335,7 @@ body.theme-dark .lk-ipa { background:rgba(162,155,254,0.15); color:#a29bfe; }
 <div class="app-header">
   <div class="header-actions">
     <button class="header-btn header-btn-left" id="lookupBtn" title="查读音" onclick="openLookup()">🔤 查读音</button>
-    <button class="header-btn header-btn-left" id="colorBtn" title="设置">⚙️ 设置</button>
+<button class="header-btn header-btn-left" id="colorBtn" title="设置">⚙️ 设置</button>
     <h1 id="pageTitle">单词背诵工具</h1>
     <div class="header-actions-right">
       <button class="header-btn" onclick="document.getElementById('importFile').click()">📥 导入</button>
@@ -1559,6 +1508,26 @@ body.theme-dark .lk-ipa { background:rgba(162,155,254,0.15); color:#a29bfe; }
 .hydrate-banner{margin:10px 0;padding:11px 14px;border-radius:10px;font-size:13px;
   background:#fff7e6;border:1px solid #ffd591;color:#874d00;}
 [data-theme="dark"] .hydrate-banner{background:#3a2b12;border-color:#7a5a1e;color:#ffd591;}
+
+/* ===== 查读音弹层 ===== */
+.lk-tip{ font-size:12px; color:var(--gray); padding:6px 2px; }
+.lk-recent-wrap{ display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin-bottom:6px; }
+.lk-recent-label{ font-size:11px; color:var(--gray); }
+.lk-recent{ font-size:12px; padding:2px 9px; border-radius:12px; cursor:pointer;
+  background:var(--light-gray); color:var(--primary); border:1px solid var(--border); }
+.lk-word{ font-size:17px; font-weight:700; margin:4px 0 6px; }
+.lk-badge{ font-size:10px; font-weight:400; color:var(--gray); border:1px solid var(--border);
+  border-radius:8px; padding:1px 6px; }
+.lk-ipa-row{ display:flex; align-items:center; flex-wrap:wrap; gap:6px; margin:4px 0; }
+.lk-ipa-tag{ font-size:11px; color:#fff; background:var(--primary); border-radius:6px; padding:1px 6px; }
+.lk-ipa-ph{ font-size:14px; font-style:italic; color:var(--dark); }
+.lk-btn{ border:1px solid var(--border); background:var(--light-gray); color:var(--dark);
+  border-radius:8px; padding:4px 9px; font-size:13px; cursor:pointer; line-height:1; }
+.lk-btn:active{ transform:scale(.92); }
+.lk-def{ font-size:13px; color:var(--gray); margin-top:6px; line-height:1.55; }
+.lk-src{ font-size:11px; color:#aaa; margin-top:6px; }
+body.theme-dark .lk-ipa-ph{ color:#dfe6e9; }
+body.theme-dark .lk-btn{ background:#2d3436; color:#dfe6e9; border-color:#636e72; }
 </style>
 <div id="wordsList"></div>
   </div>
@@ -1596,6 +1565,21 @@ body.theme-dark .lk-ipa { background:rgba(162,155,254,0.15); color:#a29bfe; }
 
 
 <!-- 背诵范围选择弹窗：先选分组过滤，再勾选具体单词 -->
+<!-- ===== 查读音弹层（设置旁入口，独立查询，不写入词库） ===== -->
+<div class="modal-overlay" id="modalLookup" style="display:none;">
+  <div class="modal-content" style="max-width:420px;">
+    <div class="modal-title">🔤 查读音</div>
+    <div class="form-group" style="margin-bottom:8px;">
+      <input type="text" id="lookupInput" placeholder="输入英文单词后回车…" autocomplete="off" autocapitalize="off" spellcheck="false">
+    </div>
+    <div style="display:flex; gap:8px; margin-bottom:8px;">
+      <button class="btn btn-primary" style="flex:1;" onclick="lookupWord()">查</button>
+      <button class="btn" style="flex:0 0 auto;" onclick="closeLookup()">关闭</button>
+    </div>
+    <div id="lookupRecent" class="lk-recent-wrap"></div>
+    <div id="lookupResult"><div class="lk-tip">输入单词后回车或点「查」，离线时也可朗读</div></div>
+  </div>
+</div>
 <div class="modal-overlay" id="modalScope">
   <div class="modal-content modal-scope">
     <button class="modal-close" onclick="closeScopeModal()">✕</button>
@@ -1832,24 +1816,6 @@ body.theme-dark .lk-ipa { background:rgba(162,155,254,0.15); color:#a29bfe; }
 </div>
 
 <!-- 模态框：添加单词 -->
-<div class="modal-overlay" id="modalLookup">
-  <div class="modal-content">
-    <button class="modal-close" onclick="closeModal('modalLookup')">✕</button>
-    <div class="modal-title">查读音 / 音标</div>
-    <div class="lk-row">
-      <input type="text" id="lookupInput" placeholder="输入单词，如 prosecutor" autocomplete="off"
-             onkeydown="if(event.key==='Enter'){event.preventDefault();lookupWord();}">
-      <button class="lk-btn" onclick="lookupWord()">查询</button>
-    </div>
-    <div class="lk-hint">
-      在线联网查音标与真人发音；断网或接口不可用时自动降级为浏览器朗读（无声标）。音标可一键复制。
-    </div>
-    <div class="lk-recent" id="lookupRecent"></div>
-    <div class="lk-result" id="lookupResult">
-      <div class="lk-empty">输入单词后点「查询」或按回车</div>
-    </div>
-  </div>
-</div>
 <div class="modal-overlay" id="modalWordDetail">
   <div class="modal-content">
     <button class="modal-close" onclick="closeModal('modalWordDetail')">✕</button>
@@ -3804,6 +3770,261 @@ function extendHistory(wordId){
     showToast('已续期：'+w.en+' 多留 1 天（剩 '+historyLeftDays(rawFirst || first)+' 天）');
   });
 }
+
+
+/* ===== 查读音（设置旁入口）：音标多源兜底 + 发音，无依赖 =====
+   源顺序：dictionaryapi.dev(英/美音标+真人MP3) → 好乐猫(英/美音标) → 海词(音标+MP3)
+   全部失败时降级为 speechSynthesis 朗读；音标可一键复制（自动去斜杠）。 */
+var LOOKUP_CACHE = (function(){ try{ return JSON.parse(localStorage.getItem('lookupCache')||'{}'); }catch(e){ return {}; } })();
+var LOOKUP_LAST  = (function(){ try{ return JSON.parse(localStorage.getItem('lookupLast')||'[]'); }catch(e){ return []; } })();
+var LOOKUP_MAX   = 200;
+var LOOKUP_TMO   = 5000;
+var _lookupAudio = null, _lookupCur = null;
+
+function lookupSaveCache(){
+  try{
+    var keys = Object.keys(LOOKUP_CACHE);
+    if(keys.length > LOOKUP_MAX){
+      var sorted = keys.slice().sort(function(a,b){ return (LOOKUP_CACHE[b].t||0) - (LOOKUP_CACHE[a].t||0); });
+      var trimmed = {};
+      sorted.slice(0, LOOKUP_MAX).forEach(function(k){ trimmed[k] = LOOKUP_CACHE[k]; });
+      LOOKUP_CACHE = trimmed;
+    }
+    localStorage.setItem('lookupCache', JSON.stringify(LOOKUP_CACHE));
+    localStorage.setItem('lookupLast', JSON.stringify(LOOKUP_LAST.slice(0,10)));
+  }catch(e){}
+}
+function openLookup(){
+  var m = document.getElementById('modalLookup'); if(!m) return;
+  m.style.display = 'flex';
+  var inp = document.getElementById('lookupInput');
+  if(inp){ inp.value = ''; inp.focus(); }
+  var r = document.getElementById('lookupResult');
+  if(r){ r.innerHTML = '<div class="lk-tip">输入单词后回车或点「查」，离线时也可朗读</div>'; }
+  renderLookupLast();
+}
+function closeLookup(){
+  var m = document.getElementById('modalLookup'); if(m) m.style.display = 'none';
+  if(_lookupAudio){ try{ _lookupAudio.pause(); }catch(e){} _lookupAudio = null; }
+  if(window.speechSynthesis){ try{ speechSynthesis.cancel(); }catch(e){} }
+}
+function renderLookupLast(){
+  var box = document.getElementById('lookupRecent'); if(!box) return;
+  if(!LOOKUP_LAST.length){ box.innerHTML = ''; return; }
+  box.innerHTML = '<span class="lk-recent-label">最近：</span>' + LOOKUP_LAST.map(function(w){
+    return '<span class="lk-recent" data-w="'+escapeHtml(w)+'" onclick="lookupFill(this.dataset.w)">'+escapeHtml(w)+'</span>';
+  }).join('');
+}
+function lookupFill(w){
+  var inp = document.getElementById('lookupInput'); if(inp) inp.value = w;
+  lookupWord();
+}
+/* 只取首个英文单词，输入短语也能查 */
+function lookupNormWord(q){
+  var m = String(q||'').toLowerCase().match(/[a-z][a-z'\-]*/);
+  return m ? m[0] : '';
+}
+function lookupFetch(url){
+  return new Promise(function(resolve, reject){
+    var done = false;
+    var ctl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+    var t = setTimeout(function(){
+      if(done) return; done = true; if(ctl){ try{ ctl.abort(); }catch(e){} }
+      reject(new Error('timeout'));
+    }, LOOKUP_TMO);
+    var o = ctl ? { signal: ctl.signal } : {};
+    fetch(url, o).then(function(r){
+      if(done) return; done = true; clearTimeout(t); resolve(r);
+    })['catch'](function(e){
+      if(done) return; done = true; clearTimeout(t); reject(e);
+    });
+  });
+}
+/* 源1：dictionaryapi.dev —— 音标(英/美) + 真人MP3 */
+function lookupSourceDapi(word){
+  return lookupFetch('https://api.dictionaryapi.dev/api/v2/entries/en/' + encodeURIComponent(word)).then(function(r){
+    if(!r.ok) throw new Error('dapi ' + r.status);
+    return r.json();
+  }).then(function(data){
+    if(!data || !data.length) throw new Error('dapi empty');
+    var ph = {}, audio = '', def = '';
+    var list = data[0].phonetics || [];
+    for(var i=0;i<list.length;i++){
+      var p = list[i] || {};
+      if(p.text){
+        var t = String(p.text).replace(/^\/|\/$/g,'').replace(/^\[|\]$/g,'');
+        if(!ph.uk && String(p.audio||'').indexOf('-uk') >= 0) ph.uk = t;
+        else if(!ph.us && String(p.audio||'').indexOf('-us') >= 0) ph.us = t;
+        else if(!ph.uk && !ph.us) ph.uk = t;
+      }
+      if(p.audio && /^https?:/i.test(p.audio)){
+        if(/-us/i.test(p.audio)){ if(!audio) audio = p.audio; }
+        else if(!audio){ audio = p.audio; }
+      }
+    }
+    if(!ph.uk && !ph.us && data[0].phonetic){
+      ph.uk = String(data[0].phonetic).replace(/^\/|\/$/g,'').replace(/^\[|\]$/g,'');
+    }
+    try{
+      var ms = data[0].meanings || [];
+      if(ms.length && ms[0].definitions && ms[0].definitions.length){
+        def = (ms[0].partOfSpeech ? ms[0].partOfSpeech + '. ' : '') + String(ms[0].definitions[0].definition || '').slice(0, 120);
+      }
+    }catch(e){}
+    if(!ph.uk && !ph.us && !audio) throw new Error('dapi no phonetics');
+    return { data: { word: data[0].word || word, ipa: ph, audio: audio, def: def, src: 'dapi' } };
+  });
+}
+/* 源2：好乐猫 —— 英/美双音标（国内可达） */
+function lookupSourceHaolemao(word){
+  return lookupFetch('https://danci.haolemao.com/api/word/' + encodeURIComponent(word)).then(function(r){
+    if(!r.ok) throw new Error('haolemao ' + r.status);
+    return r.json();
+  }).then(function(d){
+    var x = (d && d.data) || {};
+    var ph = {};
+    if(x.british) ph.uk = String(x.british).replace(/^\/|\/$/g,'').replace(/^\[|\]$/g,'');
+    if(x.american) ph.us = String(x.american).replace(/^\/|\/$/g,'').replace(/^\[|\]$/g,'');
+    if(!ph.uk && !ph.us) throw new Error('haolemao empty');
+    var def = x.jbjs ? String(x.jbjs).slice(0,120) : (x.cx ? String(x.cx) : '');
+    return { data: { word: x.word || word, ipa: ph, audio: '', def: def, src: 'haolemao' } };
+  });
+}
+/* 源3：海词 —— 音标 + MP3（国内可达） */
+function lookupSourceDictcn(word){
+  return lookupFetch('http://api.dict.cn/ws.php?utf8=true&q=' + encodeURIComponent(word)).then(function(r){
+    if(!r.ok) throw new Error('dictcn ' + r.status);
+    return r.text();
+  }).then(function(t){
+    var s2 = String(t||'');
+    var m = s2.match(/<t>([^<]*)<\/t>/) || s2.match(/<phonetic>([^<]*)<\/phonetic>/i);
+    if(!m || !m[1]) throw new Error('dictcn empty');
+    var ph = String(m[1]).replace(/^\/|\/$/g,'').replace(/^\[|\]$/g,'');
+    if(!ph) throw new Error('dictcn empty');
+    return { data: { word: word, ipa: { uk: ph }, audio: 'http://dict.cn/mp3.php?q=' + encodeURIComponent(word), def: '', src: 'dictcn' } };
+  });
+}
+function lookupWord(){
+  var box = document.getElementById('lookupResult'); if(!box) return;
+  var inp = document.getElementById('lookupInput');
+  var word = lookupNormWord(inp ? inp.value : '');
+  if(!word){ showToast('请输入一个英文单词'); return; }
+  box.innerHTML = '<div class="lk-tip">查询中…</div>';
+  if(LOOKUP_CACHE[word]){
+    LOOKUP_LAST = [word].concat(LOOKUP_LAST.filter(function(w){ return w !== word; })).slice(0,10);
+    renderLookupLast();
+    return lookupRender(LOOKUP_CACHE[word].data, word, true);
+  }
+  _lookupCur = word;
+  var chain = [lookupSourceDapi, lookupSourceHaolemao, lookupSourceDictcn];
+  var idx = 0;
+  function next(){
+    if(_lookupCur !== word) return;
+    if(idx >= chain.length){
+      LOOKUP_LAST = [word].concat(LOOKUP_LAST.filter(function(w){ return w !== word; })).slice(0,10);
+      renderLookupLast();
+      return lookupRender(null, word, false);
+    }
+    var fn = chain[idx++];
+    fn(word).then(function(res){
+      if(_lookupCur !== word) return;
+      var d = res.data;
+      LOOKUP_CACHE[word] = { t: Date.now(), data: d };
+      LOOKUP_LAST = [word].concat(LOOKUP_LAST.filter(function(w){ return w !== word; })).slice(0,10);
+      lookupSaveCache(); renderLookupLast();
+      lookupRender(d, word, false);
+    })['catch'](function(){ next(); });
+  }
+  next();
+}
+function lookupRender(data, word, cached){
+  var box = document.getElementById('lookupResult'); if(!box) return;
+  if(!data){
+    box.innerHTML = '<div class="lk-tip">联网查不到该词（可能已断网或接口暂时不可用），仍可点🔊朗读</div>' +
+      '<div class="lk-ipa-row"><span class="lk-ipa-ph">离线模式 · 仅可朗读</span>' +
+      '<button class="lk-btn" onclick="lookupSpeak(&quot;'+escapeHtml(word)+'&quot;, &quot;&quot;)">🔊 朗读</button></div>';
+    return;
+  }
+  var uk = (data.ipa && data.ipa.uk) || '', us = (data.ipa && data.ipa.us) || '';
+  var html = '<div class="lk-word">'+escapeHtml(data.word || word)+
+    (cached ? ' <span class="lk-badge">缓存</span>' : '')+'</div>';
+  if(!uk && !us){
+    html += '<div class="lk-ipa-row"><span class="lk-ipa-ph">无音标数据</span>'+
+      '<button class="lk-btn" onclick="lookupSpeak(&quot;'+escapeHtml(data.word||word)+'&quot;, &quot;&quot;)">🔊 朗读</button></div>';
+  }else{
+    html += '<div class="lk-ipa-row">';
+    if(uk){
+      html += '<span class="lk-ipa-tag">英</span><span class="lk-ipa-ph" id="lkIpaUk">/'+escapeHtml(uk)+'/</span>'+
+        '<button class="lk-btn" title="复制英式音标" onclick="copyLookupIpa(&quot;uk&quot;)">📋</button>'+
+        '<button class="lk-btn" onclick="lookupSpeak(&quot;'+escapeHtml(data.word||word)+'&quot;, &quot;uk&quot;)">🔊</button>';
+    }
+    if(us){
+      html += '<span class="lk-ipa-tag">美</span><span class="lk-ipa-ph" id="lkIpaUs">/'+escapeHtml(us)+'/</span>'+
+        '<button class="lk-btn" title="复制美式音标" onclick="copyLookupIpa(&quot;us&quot;)">📋</button>'+
+        '<button class="lk-btn" onclick="lookupSpeak(&quot;'+escapeHtml(data.word||word)+'&quot;, &quot;us&quot;)">🔊</button>';
+    }
+    if(!uk || !us){
+      html += '<button class="lk-btn" onclick="lookupSpeak(&quot;'+escapeHtml(data.word||word)+'&quot;, &quot;&quot;)">🔊 朗读</button>';
+    }
+    html += '</div>';
+  }
+  if(data.def) html += '<div class="lk-def">'+escapeHtml(data.def)+'</div>';
+  html += '<div class="lk-src">音标来源：'+escapeHtml(data.src==='dapi'?'dictionaryapi.dev':(data.src==='haolemao'?'好乐猫词典':(data.src==='dictcn'?'海词':'本机合成')))+'</div>';
+  box.innerHTML = html;
+}
+function lookupSpeak(word, kind){
+  var data = (LOOKUP_CACHE[word] && LOOKUP_CACHE[word].data) || {};
+  var audio = data.audio || '';
+  if(audio && kind && _lookupAudio && !_lookupAudio.paused){ try{ _lookupAudio.pause(); }catch(e){} _lookupAudio = null; return; }
+  if(audio){
+    try{
+      if(_lookupAudio){ _lookupAudio.pause(); }
+      _lookupAudio = new Audio(audio);
+      _lookupAudio.rate = 0.85;
+      _lookupAudio.play()['catch'](function(){ lookupSpeakTTS(word); });
+      return;
+    }catch(e){}
+  }
+  lookupSpeakTTS(word);
+}
+function lookupSpeakTTS(word){
+  if(!('speechSynthesis' in window)){ showToast('当前浏览器不支持朗读'); return; }
+  try{
+    var u = new SpeechSynthesisUtterance(word);
+    var acc = (typeof speakAccent === 'function') ? speakAccent() : ((typeof state !== 'undefined' && state.accent) || 'us');
+    u.lang = (acc === 'uk') ? 'en-GB' : 'en-US';
+    u.rate = 0.85;
+    speechSynthesis.cancel(); speechSynthesis.speak(u);
+  }catch(e){ showToast('朗读失败'); }
+}
+function copyLookupIpa(kind){
+  var el = document.getElementById(kind === 'us' ? 'lkIpaUs' : 'lkIpaUk');
+  var txt = el ? el.textContent : '';
+  txt = String(txt).replace(/^\/|\/$/g,'').replace(/^\[|\]$/g,'').trim();
+  if(!txt){ showToast('暂无音标可复制'); return; }
+  var done = function(){ showToast('已复制音标：' + txt); };
+  if(navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(txt).then(done, function(){ fallback(); });
+  } else { fallback(); }
+  function fallback(){
+    try{
+      var ta = document.createElement('textarea');
+      ta.value = txt; ta.style.position='fixed'; ta.style.opacity='0';
+      document.body.appendChild(ta); ta.select();
+      var ok = document.execCommand('copy');
+      document.body.removeChild(ta);
+      if(ok) done(); else promptCopy(txt);
+    }catch(e){ promptCopy(txt); }
+  }
+  function promptCopy(t){ try{ prompt('长按选中并复制音标：', t); }catch(e){} }
+}
+(function(){
+  var li = document.getElementById('lookupInput'), ml = document.getElementById('modalLookup');
+  if(li) li.addEventListener('keydown', function(e){
+    if(e.key === 'Enter'){ e.preventDefault(); lookupWord(); }
+  });
+  if(ml) ml.addEventListener('click', function(e){ if(e.target === this) closeLookup(); });
+})();
 
 function renderHistory(){
   const listEl = document.getElementById('historyList');
@@ -7319,180 +7540,6 @@ idbGetRaw().then(function(str){
   keys.forEach(function(k){ try{ window[k] = eval(k); }catch(e){} });
 })();
 
-
-// ========== 查读音 / 音标弹层（独立查询，不改动词库数据结构） ==========
-const LOOKUP_CACHE_KEY = 'wordtool_lookup_cache';
-const LOOKUP_RECENT_KEY = 'wordtool_lookup_recent';
-let _lookupCache = (function(){ try{ return JSON.parse(localStorage.getItem(LOOKUP_CACHE_KEY)||'{}')||{}; }catch(e){ return {}; } })();
-let _lookupRecent = (function(){ try{ var a=JSON.parse(localStorage.getItem(LOOKUP_RECENT_KEY)||'[]'); return Array.isArray(a)?a:[]; }catch(e){ return []; } })();
-
-function _lookupSaveCache(){
-  try{
-    var keys = Object.keys(_lookupCache);
-    // 只保留最近 200 条，避免 localStorage 无限膨胀
-    if(keys.length > 200){
-      var sorted = keys.slice().sort(function(a,b){ return (_lookupCache[b]._t||0) - (_lookupCache[a]._t||0); });
-      var keep = {};
-      for(var i=0;i<200;i++){ keep[sorted[i]] = _lookupCache[sorted[i]]; }
-      _lookupCache = keep;
-    }
-    localStorage.setItem(LOOKUP_CACHE_KEY, JSON.stringify(_lookupCache));
-  }catch(e){}
-}
-function _lookupSaveRecent(){
-  try{ localStorage.setItem(LOOKUP_RECENT_KEY, JSON.stringify(_lookupRecent.slice(0,12))); }catch(e){}
-}
-
-function openLookup(){
-  var m = document.getElementById('modalLookup');
-  if(m) m.classList.add('show');
-  renderLookupRecent();
-  var inp = document.getElementById('lookupInput');
-  if(inp){ try{ inp.focus(); }catch(e){} }
-}
-function renderLookupRecent(){
-  var box = document.getElementById('lookupRecent');
-  if(!box) return;
-  if(!_lookupRecent.length){ box.innerHTML=''; return; }
-  box.innerHTML = _lookupRecent.map(function(w){
-    return '<span class="lk-chip" onclick="fillLookup(\''+escapeAttr(w)+'\')">'+escapeHtml(w)+'</span>';
-  }).join('');
-}
-function fillLookup(w){
-  var inp = document.getElementById('lookupInput');
-  if(inp) inp.value = w;
-  lookupWord();
-}
-function _lookupSetLoading(html){
-  var box = document.getElementById('lookupResult');
-  if(box) box.innerHTML = html;
-}
-// 抓取音标：Free Dictionary API（免费、无需 Key、支持 CORS）
-async function lookupWord(){
-  var inp = document.getElementById('lookupInput');
-  var box = document.getElementById('lookupResult');
-  if(!inp || !box) return;
-  var word = String(inp.value||'').trim().replace(/\s+/g,' ');
-  if(!word){ showToast('请先输入一个单词'); return; }
-  // 只取短语里的第一个词做查询，避免请求失败
-  var q = word.split(' ')[0].replace(/[^A-Za-z'’\-]/g,'');
-  if(!q){ showToast('请输入英文单词'); return; }
-
-  if(_lookupCache[q]){
-    _lookupCache[q]._t = Date.now(); _lookupSaveCache();
-    renderLookupResult(q, _lookupCache[q]);
-    return;
-  }
-  _lookupSetLoading('<div class="lk-empty">查询中…</div>');
-  try{
-    var ctrl = new AbortController();
-    var timer = setTimeout(function(){ try{ ctrl.abort(); }catch(e){} }, 8000);
-    var res = await fetch('https://api.dictionaryapi.dev/api/v2/entries/en/'+encodeURIComponent(q),
-                          { signal: ctrl.signal });
-    clearTimeout(timer);
-    if(!res.ok) throw new Error('HTTP '+res.status);
-    var data = await res.json();
-    var ph = '', audio = '';
-    if(Array.isArray(data) && data.length){
-      var p = data[0].phonetics || [];
-      for(var i=0;i<p.length;i++){
-        if(!ph && p[i] && p[i].text) ph = String(p[i].text);
-        if(!audio && p[i] && p[i].audio) audio = String(p[i].audio);
-      }
-      if(!ph && data[0].phonetic) ph = String(data[0].phonetic);
-    }
-    var mean = '';
-    try{
-      var m0 = data[0].meanings && data[0].meanings[0];
-      if(m0 && m0.definitions && m0.definitions[0] && m0.definitions[0].definition){
-        mean = (m0.partOfSpeech ? m0.partOfSpeech+' ' : '') + m0.definitions[0].definition;
-      }
-    }catch(e2){}
-    var item = { ipa: ph, audio: audio, mean: mean, _t: Date.now() };
-    _lookupCache[q] = item; _lookupSaveCache();
-    renderLookupResult(q, item);
-  }catch(err){
-    // 离线 / 接口失败：降级为浏览器朗读，不白屏、不报错卡死
-    renderLookupResult(q, { ipa:'', audio:'', mean:'', offline:true });
-  }
-}
-function renderLookupResult(q, item){
-  var box = document.getElementById('lookupResult');
-  if(!box) return;
-  // 记录最近查询
-  _lookupRecent = _lookupRecent.filter(function(x){ return x !== q; });
-  _lookupRecent.unshift(q);
-  _lookupRecent = _lookupRecent.slice(0,12);
-  _lookupSaveRecent();
-  renderLookupRecent();
-
-  var badge = item.offline
-    ? '<span class="lk-badge lk-badge--off">离线模式：仅可朗读</span>'
-    : '<span class="lk-badge lk-badge--on">在线音标</span>';
-  var ipaRow = '<div class="lk-ipa-row">'
-    + '<button class="lk-icon-btn" id="lookupSpeakBtn" title="朗读" onclick="lookupSpeak(\''+escapeAttr(q)+'\')">🔊</button>'
-    + (item.ipa
-        ? '<span class="lk-ipa" id="lookupIpaText">'+escapeHtml(item.ipa)+'</span>'
-          + '<button class="lk-icon-btn lk-icon-btn--copy" title="复制音标" onclick="copyLookupIpa(\''+escapeAttr(item.ipa)+'\')">📋</button>'
-        : '<span class="lk-line">未取到音标，可点喇叭听发音</span>')
-    + '</div>';
-  var meanRow = item.mean ? '<div class="lk-line"><b>释义：</b>'+escapeHtml(item.mean)+'</div>' : '';
-  var srcRow  = item.audio ? '<div class="lk-line"><b>发音：</b>真人发音（网络音频）</div>'
-                           : '<div class="lk-line"><b>发音：</b>浏览器语音合成</div>';
-  box.innerHTML = '<div class="lk-word">'+escapeHtml(q)+badge+'</div>' + ipaRow + meanRow + srcRow;
-
-  if(item.audio){
-    lookupSpeak(q, item.audio);
-  } else {
-    lookupSpeak(q, '');
-  }
-}
-// 朗读：优先真人音频，失败/无音频则用 speechSynthesis
-function lookupSpeak(q, audioUrl){
-  var btn = document.getElementById('lookupSpeakBtn');
-  function mark(on){ if(btn){ btn.classList.toggle('speaking', !!on); } }
-  try{ window.speechSynthesis && window.speechSynthesis.cancel(); }catch(e){}
-  if(audioUrl){
-    try{
-      var a = new Audio(audioUrl);
-      mark(true);
-      a.onended = function(){ mark(false); };
-      a.onerror = function(){ mark(false); speakFallback(q); };
-      a.play();
-      return;
-    }catch(e){}
-  }
-  speakFallback(q);
-}
-function speakFallback(q){
-  if(!('speechSynthesis' in window)){ showToast('当前浏览器不支持朗读'); return; }
-  try{
-    var u = new SpeechSynthesisUtterance(String(q||''));
-    u.lang = (typeof speakAccent !== 'undefined' && speakAccent) ? speakAccent : 'en-US';
-    u.rate = 0.85;
-    var btn = document.getElementById('lookupSpeakBtn');
-    u.onstart = function(){ if(btn) btn.classList.add('speaking'); };
-    u.onend = u.onerror = function(){ if(btn) btn.classList.remove('speaking'); };
-    window.speechSynthesis.speak(u);
-  }catch(e){ showToast('朗读失败'); }
-}
-// 复制音标：优先剪贴板 API，失败则用 prompt 兜底（file:// 协议下常见）
-function copyLookupIpa(ipa){
-  var text = String(ipa||'').replace(/^\/|\/$/g,'').trim() || String(ipa||'');
-  if(!text){ showToast('没有可复制的音标'); return; }
-  function fallback(){
-    try{
-      window.prompt('长按选中并复制音标：', text);
-    }catch(e){ showToast('复制失败，请手动选择音标文字'); }
-  }
-  try{
-    if(navigator.clipboard && navigator.clipboard.writeText){
-      navigator.clipboard.writeText(text).then(function(){ showToast('已复制音标：'+text); }, fallback);
-      return;
-    }
-  }catch(e){}
-  fallback();
-}
 </script>
 
 <!-- ===== 背诵词历 · 词历单词抽取弹窗 ===== -->
