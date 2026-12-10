@@ -7354,9 +7354,9 @@ idbGetRaw().then(function(str){
   try{ recent=JSON.parse(localStorage.getItem(LS_REC)||'[]'); }catch(e){ recent=[]; }
   try{ srcSel=JSON.parse(localStorage.getItem(LS_SRC)||'{}'); }catch(e){ srcSel={}; }
   /* 来源定义：顺序即为优先级。key 与缓存桶一一对应（来源隔离，互不顶替） */
-  var EN_SRCS=[{k:'haolemao',label:'好乐猫',fn:srcHaolemao},{k:'dictapi',label:'FreeDictionary',fn:srcDictapi},{k:'dictcn',label:'海词',fn:srcDictcn}];
-  var CN_SRCS=[{k:'dictcn',label:'海词',fn:srcDictcnCn},{k:'haolemao',label:'好乐猫',fn:srcHaolemaoCn}];
-  function srcDefault(k){ return k==='haolemao'||k==='dictcn'; }   // 默认勾选好乐猫 + 海词
+  var EN_SRCS=[{k:'haolemao',label:'好乐猫',fn:srcHaolemao},{k:'dictapi',label:'FreeDictionary',fn:srcDictapi},{k:'dictcn',label:'海词',fn:srcDictcn},{k:'youdao',label:'有道',fn:srcYoudao}];
+  var CN_SRCS=[{k:'dictcn',label:'海词',fn:srcDictcnCn},{k:'haolemao',label:'好乐猫',fn:srcHaolemaoCn},{k:'youdao',label:'有道',fn:srcYoudaoCn}];
+  function srcDefault(k){ return k==='haolemao'||k==='dictcn'||k==='youdao'; }   // 默认勾选好乐猫 + 海词 + 有道
   function srcOn(k){ return srcSel[k]===undefined ? srcDefault(k) : !!srcSel[k]; }
   function saveSrcSel(){ try{ localStorage.setItem(LS_SRC, JSON.stringify(srcSel)); }catch(e){} }
   /* 渲染来源勾选行：勾了才会被使用，多个则按上表顺序依次尝试 */
@@ -7443,12 +7443,18 @@ idbGetRaw().then(function(str){
       })['catch'](function(e){ if(!done){ done=true; clearTimeout(t); reject(e); } });
     });
   }
-  /* 英→中：好乐猫 → Free Dictionary → 海词 */
+  /* 英→中：好乐猫 → Free Dictionary → 海词 → 有道 */
+  /* 好乐猫：https://dict.haolemao.com 提供的公开接口（注意不是网页页 danci.haolemao.com） */
   function srcHaolemao(word){
-    return fetchJSON('https://danci.haolemao.com/api/word/'+encodeURIComponent(word),5000).then(function(d){
-      if(!d||(d.code!==undefined&&d.code!==200&&d.code!=='200')||(!d.american&&!d.british&&!d.translation&&!d.trans&&!d.phrases&&!d.examples)) throw new Error('empty');
-      var tr=d.translation||(d.trans&&(d.trans.cn||d.trans.zh))||'';
-      return { uk:stripIpa(d.british||d.uk||''), us:stripIpa(d.american||d.us||''), def:tr,
+    var u='https://dict.haolemao.com/api/dict/search?keyword='+encodeURIComponent(word);
+    return fetchJSON(u,5000).then(function(d){
+      var r=(d&&(d.data||d.result||d.dict))||d||{};
+      var uk=r.british_phonetic||r.british||r.uk||r.phonetic_uk||'';
+      var us=r.american_phonetic||r.american||r.us||r.phonetic_us||r.phonetic||'';
+      var tr=r.chinese||r.translation||r.translate||r.cn||r.explain||r.meaning||'';
+      if(!uk&&!us&&!tr) throw new Error('empty');
+      if(Array.isArray(tr)) tr=tr.join('; ');
+      return { uk:stripIpa(uk), us:stripIpa(us), def:String(tr||''),
                phrases:[], examples:[], from:'好乐猫' };
     });
   }
@@ -7471,53 +7477,86 @@ idbGetRaw().then(function(str){
       return { uk:t, us:t, def:defs.join('; '), phrases:phrases, examples:examples.slice(0,3), from:'Free Dictionary' };
     });
   }
+  /* 海词：官方 Web API 地址为 api.dict.cn/ws.php?utf8=true&q=词 （兼容 basic / 顶层两种返回结构） */
+  function parseDictcn(d){
+    var b=(d&&d.basic)||d||{};
+    if(!b.word) throw new Error('empty');
+    var ph=b.phonetic||'', uk='', us='';
+    if(ph.indexOf('英')>=0||ph.indexOf('美')>=0){
+      var m=ph.split(/\s+/);
+      for(var i=0;i<m.length;i++){
+        if(m[i].indexOf('英')>=0) uk=stripIpa(m[i+1]||'');
+        if(m[i].indexOf('美')>=0) us=stripIpa(m[i+1]||'');
+      }
+    } else { uk=us=stripIpa(ph); }
+    var def=''; try{ def=(b.explains||d.explains||[]).join('; '); }catch(_){}
+    if(!def&&b.meaning) def=String(b.meaning);
+    if(!uk&&!us&&b.symbols&&b.symbols[0]){ uk=us=stripIpa(b.symbols[0].ph_en||b.symbols[0].ph_am||''); }
+    return { word:b.word, uk:uk, us:us, def:def, phrases:[], examples:[], from:'海词' };
+  }
   function srcDictcn(word){
-    return fetchJSON('http://api.dict.cn/ws.php?utf8=true&q='+encodeURIComponent(word),5000).then(function(d){
-      var b=(d&&d.basic)||{};
-      if(!b.word) throw new Error('empty');
-      var ph=b.phonetic||'', uk='', us='';
-      if(ph.indexOf('英')>=0||ph.indexOf('美')>=0){
-        var m=ph.split(/\s+/);
-        for(var i=0;i<m.length;i++){
-          if(m[i].indexOf('英')>=0) uk=stripIpa(m[i+1]||'');
-          if(m[i].indexOf('美')>=0) us=stripIpa(m[i+1]||'');
-        }
-      } else { uk=us=stripIpa(ph); }
-      var def=''; try{ def=(b.explains||[]).join('; '); }catch(_){}
-      return { uk:uk, us:us, def:def, phrases:[], examples:[], from:'海词' };
+    return fetchJSON('https://api.dict.cn/ws.php?utf8=true&q='+encodeURIComponent(word),5000).then(function(d){
+      return parseDictcn(d);
     });
   }
-  /* 中→英：海词 → 好乐猫 */
+  /* 中→英：海词 → 好乐猫 → 有道 */
   function srcDictcnCn(q){
-    return fetchJSON('http://api.dict.cn/ws.php?utf8=true&q='+encodeURIComponent(q),5000).then(function(d){
-      var b=(d&&d.basic)||{};
-      if(!b.word) throw new Error('empty');
-      var ph=b.phonetic||'', uk='', us='';
-      if(ph.indexOf('英')>=0||ph.indexOf('美')>=0){
-        var m=ph.split(/\s+/);
-        for(var i=0;i<m.length;i++){
-          if(m[i].indexOf('英')>=0) uk=stripIpa(m[i+1]||'');
-          if(m[i].indexOf('美')>=0) us=stripIpa(m[i+1]||'');
-        }
-      } else { uk=us=stripIpa(ph); }
-      var def=''; try{ def=(b.explains||[]).join('; '); }catch(_){}
-      return { word:b.word, uk:uk, us:us, def:def, phrases:[], examples:[], from:'海词' };
+    return fetchJSON('https://api.dict.cn/ws.php?utf8=true&q='+encodeURIComponent(q),5000).then(function(d){
+      return parseDictcn(d);
     });
   }
   function srcHaolemaoCn(q){
-    return fetchJSON('https://danci.haolemao.com/api/search/'+encodeURIComponent(q),5000).then(function(d){
-      var list=(d&&(d.data||d.list||d.words))||[];
+    var u='https://dict.haolemao.com/api/dict/search?keyword='+encodeURIComponent(q);
+    return fetchJSON(u,5000).then(function(d){
+      var r=(d&&(d.data||d.result||d.dict))||d||{};
+      var list=r.list||r.words||r.items||(Array.isArray(r)?r:[]);
       var hit=null;
       for(var i=0;i<list.length&&!hit;i++){
         var it=list[i]||{};
-        if(it.word&&(it.translation||it.trans||it.cn)) hit=it;
+        if(it.word&&(it.chinese||it.translation||it.trans||it.cn)) hit=it;
       }
-      if(!hit) throw new Error('empty');
-      if(!hit.word&&hit.en) hit.word=hit.en;
-      var tr=hit.translation||(hit.trans&&(hit.trans.cn||hit.trans.zh))||'';
-      return { word:hit.word, uk:stripIpa(hit.british||hit.uk||''), us:stripIpa(hit.american||hit.us||''),
-               def:tr, phrases:[], examples:[], from:'好乐猫' };
+      if(!hit){
+        if(r.word&&(r.chinese||r.translation)) hit=r; else throw new Error('empty');
+      }
+      var tr=hit.chinese||hit.translation||(hit.trans&&(hit.trans.cn||hit.trans.zh))||'';
+      if(Array.isArray(tr)) tr=tr.join('; ');
+      return { word:hit.word||hit.en||q, uk:stripIpa(hit.british_phonetic||hit.british||hit.uk||''),
+               us:stripIpa(hit.american_phonetic||hit.american||hit.us||hit.phonetic||''),
+               def:String(tr||''), phrases:[], examples:[], from:'好乐猫' };
     });
+  }
+  /* 有道：suggest 接口支持 JSONP（callback 参数），用 script 标签绕过 CORS；
+     英→中给音标+释义，中→英给对应英文词。仅作兜底源，不进默认勾选依赖。 */
+  function fetchJSONP(url,timeout){
+    return new Promise(function(resolve,reject){
+      var cb='__lkYd'+Date.now()+Math.floor(Math.random()*1000);
+      var done=false, s=document.createElement('script');
+      var t=setTimeout(function(){ if(!done){ done=true; cleanup(); reject(new Error('timeout')); } },timeout||5000);
+      function cleanup(){ clearTimeout(t); try{ delete window[cb]; }catch(e){ window[cb]=undefined; } if(s.parentNode) s.parentNode.removeChild(s); }
+      window[cb]=function(data){ if(!done){ done=true; cleanup(); resolve(data); } };
+      s.src=url+(url.indexOf('?')>=0?'&':'?')+'callback='+cb;
+      s.onerror=function(){ if(!done){ done=true; cleanup(); reject(new Error('net')); } };
+      (document.head||document.body||document.documentElement).appendChild(s);
+    });
+  }
+  function parseYoudao(d){
+    var list=(d&&(d.data||d.suggest||d.list))||[];
+    if(!list.length) throw new Error('empty');
+    var it=list[0]||{};
+    var w=it.entry||it.word||it.q||'';
+    if(!w) throw new Error('empty');
+    var ph=stripIpa(it.explanation||it.phonetic||it.phsym||'');
+    var def=Array.isArray(it.trans)||typeof it.trans==='string' ? it.trans : (it.explain||it.translation||'');
+    if(Array.isArray(def)) def=def.join('; ');
+    return { word:w, uk:ph, us:ph, def:String(def||''), phrases:[], examples:[], from:'有道' };
+  }
+  function srcYoudao(word){
+    return fetchJSONP('https://dict.youdao.com/suggest?q='+encodeURIComponent(word)+'&le=eng&num=1&doctype=json',5000)
+      .then(parseYoudao);
+  }
+  function srcYoudaoCn(q){
+    return fetchJSONP('https://dict.youdao.com/suggest?q='+encodeURIComponent(q)+'&le=eng&num=1&doctype=json',5000)
+      .then(parseYoudao);
   }
 
   function render(word,data,offline){
