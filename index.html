@@ -286,6 +286,21 @@ transition:transform .15s;
 
   .words-toolbar{ display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
   .words-toolbar > .btn{ white-space:nowrap; }
+
+/* 单词编辑页：标签 / 词缀选择器的搜索框 + 上下滚动区（选项多时不拥挤） */
+.pick-search{
+width:100%; box-sizing:border-box; margin-bottom:6px;
+padding:7px 10px; border:1px solid var(--border); border-radius:8px;
+font-size:13px; background:#fff; outline:none;
+}
+.pick-search:focus{ border-color:var(--primary); }
+.pick-scroll{
+display:flex; flex-wrap:wrap; gap:6px;
+max-height:132px; overflow-y:auto; overflow-x:hidden;
+-webkit-overflow-scrolling:touch; overscroll-behavior-y:contain;
+padding:2px 2px 4px; align-content:flex-start;
+}
+body.theme-dark .pick-search{ background:#2d3436; color:#dfe6e9; border-color:#636e72; }
   .word-infl-line { font-size:12px; color:var(--gray); margin-left:4px; line-height:1.7; }
 .word-detail-infl-line { font-size:13px; color:var(--gray); padding:2px 0; line-height:1.7; }
 .word-detail-infl { margin-top:4px; }
@@ -1815,12 +1830,14 @@ body.theme-dark .settings-switch .settings-slider{ background:#555; }
     <!-- 标签 -->
     <div class="form-group">
       <label>选择标签</label>
-      <div id="wordLabelSelect" style="display:flex; flex-wrap:wrap; gap:6px;" onclick="setTimeout(onFormChange,0)"></div>
+      <input type="text" id="wordLabelSearch" class="pick-search" placeholder="🔍 搜索标签…" oninput="filterLabelCheckboxes()" autocomplete="off">
+      <div id="wordLabelSelect" class="pick-scroll" onclick="setTimeout(onFormChange,0)"></div>
     </div>
     <!-- 词缀 -->
     <div class="form-group">
       <label>选择词缀</label>
-      <div id="wordAffixSelect" style="display:flex; flex-wrap:wrap; gap:6px;" onclick="setTimeout(onFormChange,0)"></div>
+      <input type="text" id="wordAffixSearch" class="pick-search" placeholder="🔍 搜索词缀…" oninput="filterAffixCheckboxes()" autocomplete="off">
+      <div id="wordAffixSelect" class="pick-scroll" onclick="setTimeout(onFormChange,0)"></div>
     </div>
     <div id="draftHint" style="display:none; font-size:12px; color:var(--warning); margin-bottom:8px; padding:6px 10px; background:rgba(255,209,102,0.15); border-radius:8px;">
       📝 已自动保存草稿，下次打开将恢复未保存的修改
@@ -4422,17 +4439,56 @@ function delAffix(id) {
   DB.words.forEach(w=>{ if(w.affixes) w.affixes = w.affixes.filter(a=>a!==id); });
   saveDB(); renderHome(); showToast('词缀已删除');
 }
+// 标签 / 词缀选择器：渲染 + 搜索过滤 + 上下滚动（防止选项多时太拥挤）
+// 注意：搜索只做「显示/隐藏」，不重建 DOM，因此已勾选状态不会丢失；
+// 保存时用的是 .label-cb:checked / .affix-cb:checked，隐藏的勾选项同样会被保存。
 function refreshLabelCheckboxes() {
   const container = document.getElementById('wordLabelSelect');
-  container.innerHTML = DB.labels.map(l=>`<label style="display:inline-flex;align-items:center;gap:4px;background:#e8ecff;padding:4px 10px;border-radius:12px;font-size:13px;cursor:pointer;">
+  if(!container) return;
+  container.innerHTML = DB.labels.map(l=>`<label data-name="${escapeHtml(l.name)}" style="display:inline-flex;align-items:center;gap:4px;background:#e8ecff;padding:4px 10px;border-radius:12px;font-size:13px;cursor:pointer;">
     <input type="checkbox" value="${l.id}" class="label-cb"> ${escapeHtml(l.name)}
   </label>`).join('') || '<span style="color:#999;font-size:13px;">暂无标签，请先在首页创建</span>';
+  filterLabelCheckboxes();
 }
 function refreshAffixCheckboxes() {
   const container = document.getElementById('wordAffixSelect');
-  container.innerHTML = DB.affixes.map(a=>`<label style="display:inline-flex;align-items:center;gap:4px;background:#ffe8f6;padding:4px 10px;border-radius:12px;font-size:13px;cursor:pointer;">
+  if(!container) return;
+  container.innerHTML = DB.affixes.map(a=>`<label data-name="${escapeHtml(a.name)}" style="display:inline-flex;align-items:center;gap:4px;background:#ffe8f6;padding:4px 10px;border-radius:12px;font-size:13px;cursor:pointer;">
     <input type="checkbox" value="${a.id}" class="affix-cb"> ${escapeHtml(a.name)}
   </label>`).join('') || '<span style="color:#999;font-size:13px;">暂无词缀，请先在首页创建</span>';
+  filterAffixCheckboxes();
+}
+function filterPickOptions(containerId, inputId, emptyAll, emptyNone) {
+  const box = document.getElementById(containerId);
+  if(!box) return;
+  const inp = document.getElementById(inputId);
+  const kw = (inp && inp.value || '').trim().toLowerCase();
+  const items = box.querySelectorAll('label[data-name]');
+  let shown = 0;
+  items.forEach(function(el){
+    const hit = !kw || (el.getAttribute('data-name') || '').toLowerCase().indexOf(kw) >= 0;
+    el.style.display = hit ? '' : 'none';
+    if(hit) shown++;
+  });
+  // 空态提示：无数据 / 无匹配，各用各的文案，不覆盖「暂无…」原提示
+  let tip = box.querySelector('.pick-empty');
+  if(items.length === 0) {
+    if(!tip){ tip = document.createElement('span'); tip.className = 'pick-empty'; tip.style.cssText = 'color:#999;font-size:13px;'; box.appendChild(tip); }
+    tip.textContent = emptyAll;
+    tip.style.display = '';
+  } else if(shown === 0) {
+    if(!tip){ tip = document.createElement('span'); tip.className = 'pick-empty'; tip.style.cssText = 'color:#999;font-size:13px;'; box.appendChild(tip); }
+    tip.textContent = emptyNone;
+    tip.style.display = '';
+  } else if(tip) {
+    tip.style.display = 'none';
+  }
+}
+function filterLabelCheckboxes() {
+  filterPickOptions('wordLabelSelect', 'wordLabelSearch', '暂无标签，请先在首页创建', '没有匹配的标签');
+}
+function filterAffixCheckboxes() {
+  filterPickOptions('wordAffixSelect', 'wordAffixSearch', '暂无词缀，请先在首页创建', '没有匹配的词缀');
 }
 
 // ========== 派生词操作 ==========
