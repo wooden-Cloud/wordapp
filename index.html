@@ -85,6 +85,7 @@ body {
   color:#fff; padding:12px 16px; box-shadow:0 2px 8px rgba(67,97,238,0.3);
 }
 .app-header h1 { font-size:18px; font-weight:700; text-align:center; flex:1; }
+.app-header h1 { display:none !important; }
 .header-actions { display:flex; justify-content:space-between; align-items:center; margin-top:8px; gap:6px; }
 .header-btn-left { flex:0 0 auto; }
 .header-actions-right { display:flex; gap:6px; flex:0 0 auto; }
@@ -233,6 +234,18 @@ transition:transform .15s;
 }
 .word-en-wrap{ display:flex; flex-direction:column; min-width:0; }
 .word-card .word-phonetic { font-size:13px; color:var(--gray); font-style:italic; margin-top:2px; }
+/* 音标复制按钮：紧跟在音标右侧显示，不改变原有排版 */
+.ph-copy-btn{
+display:inline-flex; align-items:center; justify-content:center;
+vertical-align:middle; margin-left:5px; padding:1px 6px;
+border:1px solid var(--border); border-radius:8px;
+background:transparent; color:var(--gray);
+font-size:11px; line-height:1.5; font-style:normal; cursor:pointer;
+transition:all .15s; -webkit-tap-highlight-color:transparent;
+}
+.ph-copy-btn:active{ transform:scale(.9); }
+.ph-copy-btn.copied{ background:var(--success); border-color:var(--success); color:#fff; }
+body.theme-dark .ph-copy-btn{ border-color:#636e72; color:#b2bec3; }
 .word-card .word-body { margin-top:10px; }
 .word-meaning { font-size:14px; margin:6px 0; }
 .word-meaning .pos { font-weight:600; color:var(--primary); }
@@ -674,6 +687,7 @@ select[multiple]#wordGroup option:checked { background:var(--primary) linear-gra
 
 /* 排行榜 */
 .ranking-list { background:#fff; border-radius:var(--radius); overflow:hidden; box-shadow:var(--card-shadow); }
+.ranking-note { font-size:12px; color:var(--gray); line-height:1.6; margin:6px 2px 0; padding:0 2px; }
 .ranking-item {
   display:flex; align-items:center; padding:12px 16px; border-bottom:1px solid #f0f0f0;
 }
@@ -1327,6 +1341,7 @@ body.theme-dark .settings-switch .settings-slider{ background:#555; }
 }
 /* 面板标题在滚动时吸顶，始终可见 */
 .theme-panel-title { position:sticky; top:0; z-index:2; background:#fff; padding:2px 0 8px; border-bottom:1px solid var(--border); margin-bottom:10px; }
+.word-detail-studying{ display:inline-block; margin-left:6px; font-size:11px; padding:2px 8px; border-radius:10px; background:#e8f4fd; color:var(--primary); border:1px solid rgba(67,97,238,0.3); vertical-align:middle; }
 </style>
 </head>
 <body>
@@ -1334,8 +1349,9 @@ body.theme-dark .settings-switch .settings-slider{ background:#555; }
 <!-- 顶部栏 -->
 <div class="app-header">
   <div class="header-actions">
-    <button class="header-btn header-btn-left" id="lookupBtn">🔤 查读音</button>
+    <button class="header-btn header-btn-left" id="lookupBtn">🔤 在线查询</button>
     <button class="header-btn header-btn-left" id="colorBtn" title="设置">⚙️ 设置</button>
+    <button class="header-btn header-btn-left" id="levelCfgBtn" title="调整">🛠 调整</button>
     <h1 id="pageTitle">单词背诵工具</h1>
     <div class="header-actions-right">
       <button class="header-btn" onclick="document.getElementById('importFile').click()">📥 导入</button>
@@ -1440,7 +1456,8 @@ body.theme-dark .settings-switch .settings-slider{ background:#555; }
         </div>
         <div class="isl-scroll" id="derivativeList"></div>
       </div>
-      <!-- 忘记排行榜：中→英 / 英→中 各一张榜 -->
+    </div>
+<!-- 忘记排行榜：中→英 / 英→中 各一张榜 -->
       <div style="margin:20px 0 10px;">
         <h3 style="font-size:16px; display:flex; align-items:center; justify-content:space-between; gap:8px;">
           🏆 忘记排行榜 Top 50
@@ -1455,8 +1472,8 @@ body.theme-dark .settings-switch .settings-slider{ background:#555; }
           </div>
         </div>
       </div>
+      <div class="ranking-note" id="rankingNote">忘记一次需记住两次来抵消</div>
       <div class="ranking-list" id="rankingList"></div>
-    </div>
   </div>
 </div>
 
@@ -1703,6 +1720,26 @@ body.theme-dark .settings-switch .settings-slider{ background:#555; }
   </div>
 </div>
 
+<!-- 等级次数调整面板 -->
+<div class="theme-panel" id="levelCfgPanel">
+  <div class="theme-panel-title">🛠 调整 · 等级所需背诵次数</div>
+  <div class="settings-section-title">🕒 词历停留天数</div>
+  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 0;">
+    <span style="font-size:13px;">进入词历后多少天退出</span>
+    <span style="font-size:12px;color:var(--gray);">默认 7 天</span>
+    <input class="pick-search" id="histDaysCfg" type="number" min="1" step="1" value="7" style="width:96px;margin:0;text-align:center;">
+  </div>
+  <div class="settings-section-title">⭐ 各等级所需的净得分门槛</div>
+  <div style="font-size:12px;color:var(--gray);line-height:1.6;margin-bottom:10px;">
+    计分方式不变：记住 +1 分、忘记 −1 分（最低 0）。下面的数字是升到该等级需要的<b>累计净得分</b>，必须逐级递增、不能低于上一级。修改后立刻生效并记住，已有单词会按新门槛重新计算等级。
+  </div>
+  <div id="levelCfgList"></div>
+  <div style="display:flex;gap:10px;margin-top:12px;">
+    <button class="btn btn-primary" style="flex:1;font-size:13px;" onclick="saveLevelCfg()">💾 保存设置</button>
+    <button class="btn btn-outline" style="flex:1;font-size:13px;" onclick="resetLevelCfg()">↺ 恢复默认</button>
+  </div>
+</div>
+
 <!-- 浮动按钮 -->
 <div class="fab" onclick="openModal('modalAddWord')">＋</div>
 
@@ -1846,7 +1883,7 @@ body.theme-dark .settings-switch .settings-slider{ background:#555; }
     <button class="btn btn-primary btn-block" onclick="saveWord()">保存</button>
     <button class="btn btn-outline btn-block" onclick="closeModal('modalAddWord');if(currentEditWordId) openWordDetail(currentEditWordId);" style="margin-top:8px; font-size:13px;">👁️ 查看资料</button>
     <button class="btn-reset-level" onclick="onResetLevelClick()">🔄 刷新状态（回到 0 级）</button>
-    <button class="btn btn-outline btn-block" onclick="discardDraft()" style="margin-top:8px; font-size:13px;">🗑 放弃草稿（恢复原始内容）</button>
+    <button class="btn btn-outline btn-block" onclick="discardDraft()" style="margin-top:8px; font-size:13px;">🗑 清空所有填写内容</button>
   </div>
 </div>
 
@@ -2164,7 +2201,7 @@ let DB = {
   affixes: [],      // {id, name}  词缀（前缀/后缀/词根等）
   derivatives: [],   // {id, name, wordIds:[]}
   words: []         // {id, groupId, groupIds:[], en, phonetic, poses:[{pos, meaning, inflection:{}}], phrases:[], examples:[], labels:[], affixes:[], forgetCount, derivativeGroupId, fav:false, fc:{cn2en:0, en2cn:0}}
-                        // fc.cn2en / fc.en2cn：各模式的「净忘次数」（小数）= 忘记次数×1 − 记住次数×0.5；显示/排序用向上取整 Math.ceil，为 0 时不再减
+                        // fc.cn2en / fc.en2cn：各模式的「净忘次数」（小数）= 忘记次数×1 − 记住次数×0.5；【忘记榜已移除】该字段仅内部保留，不再展示与排序
                         // studyCount：等级净得分（记住 +1 / 忘记 −1，最低 0），不再是累计次数
 };
 // 兼容层：一个单词可同时属于多个分组，用 groupIds:[] 记录；旧数据只有单值 groupId
@@ -2249,8 +2286,108 @@ function getFc(w, mode){ if(!w.fc) w.fc={cn2en:0, en2cn:0}; if(typeof w.fc[mode]
 // ========== 单词等级制度 ==========
 // 等级阈值：背诵次数对应等级
 // 0次=0级, 1次=1级, 10次=2级, 50次=3级, 100次=4级, 500次=5级, 1000次=6级, 5000次+=7级
-const LEVEL_THRESHOLDS = [0, 2, 6, 11, 16, 21, 26, 32]; // 0未背诵 1入门 2熟悉 3熟练 4精通 5大师 6专家 7满级（净得分：记住+1 忘记−1）
-const LEVEL_NAMES = ['未背诵', '入门', '熟悉', '熟练', '精通', '大师', '专家', '满级']; // 满级 = 净得分 32
+const DEFAULT_LEVEL_THRESHOLDS = [0, 2, 6, 11, 16, 21, 26, 32]; // 默认：0未背诵 1入门 2熟悉 3熟练 4精通 5大师 6专家 7满级（净得分：记住+1 忘记−1）
+const LEVEL_NAMES = ['未背诵', '入门', '熟悉', '熟练', '精通', '大师', '专家', '满级'];
+let LEVEL_THRESHOLDS = loadLevelThresholds();
+
+// ---- 等级所需背诵次数（可在顶部「调整」里设置，存 localStorage）----
+function loadLevelThresholds() {
+  const def = DEFAULT_LEVEL_THRESHOLDS.slice();
+  try {
+    const raw = localStorage.getItem('wordtool_levelThresholds');
+    if (!raw) return def;
+    const arr = JSON.parse(raw);
+    if (!Array.isArray(arr) || arr.length !== 8) return def;
+    const out = def.slice();
+    for (let i = 1; i < 8; i++) {
+      const v = parseInt(arr[i], 10);
+      if (isNaN(v) || v < 0) return def;
+      out[i] = v;
+    }
+    // 必须逐级递增，否则视为脏数据，回落默认
+    for (let i = 1; i < 8; i++) { if (out[i] <= out[i - 1]) return def; }
+    return out;
+  } catch (e) { return def; }
+}
+
+function saveLevelThresholds(arr) {
+  try { localStorage.setItem('wordtool_levelThresholds', JSON.stringify(arr)); } catch (e) {}
+  LEVEL_THRESHOLDS = arr.slice();
+}
+
+// ---- 词历停留天数（可在顶部「调整」里设置，默认 7 天，存 localStorage）----
+function loadHistoryDays() {
+  const v = parseInt(localStorage.getItem('wordtool_historyDays'), 10);
+  return (isNaN(v) || v < 1) ? DEFAULT_HISTORY_DAYS : v;
+}
+
+function saveHistoryDays(v) {
+  try { localStorage.setItem('wordtool_historyDays', String(v)); } catch (e) {}
+  HISTORY_DAYS = v;
+}
+
+function renderHistoryDaysCfg() {
+  const el = document.getElementById('histDaysCfg');
+  if (el) el.value = HISTORY_DAYS;
+}
+
+function renderLevelCfg() {
+  const box = document.getElementById('levelCfgList');
+  renderHistoryDaysCfg();
+  if (!box) return;
+  const cur = LEVEL_THRESHOLDS.slice();
+  let html = '';
+  for (let i = 1; i <= 7; i++) {
+    const min = (cur[i - 1] || 0) + 1;
+    html += '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 0;">';
+    html += '<span class="word-level-badge lv-' + i + '" style="min-width:64px;justify-content:center;">' + LEVEL_NAMES[i] + '（' + i + '级）</span>';
+    html += '<span style="font-size:12px;color:var(--gray);">净得分 ≥</span>';
+    html += '<input class="pick-search" id="lvCfg' + i + '" type="number" min="' + min + '" step="1" value="' + cur[i] + '" style="width:96px;margin:0;text-align:center;">';
+    html += '</div>';
+  }
+  box.innerHTML = html;
+}
+
+function saveLevelCfg() {
+  const arr = DEFAULT_LEVEL_THRESHOLDS.slice();
+  for (let i = 1; i <= 7; i++) {
+    const el = document.getElementById('lvCfg' + i);
+    const v = parseInt(el && el.value, 10);
+    if (isNaN(v) || v < 0) { showToast('第 ' + i + ' 级的数字不合法'); return; }
+    arr[i] = v;
+  }
+  // 逐级递增校验
+  for (let i = 1; i <= 7; i++) {
+    if (arr[i] <= arr[i - 1]) { showToast('第 ' + i + ' 级必须比上一级（' + arr[i - 1] + '）大'); return; }
+  }
+  saveLevelThresholds(arr);
+  const hd = parseInt(document.getElementById('histDaysCfg').value, 10);
+  if (isNaN(hd) || hd < 1) { showToast('词历停留天数必须是 1 以上的整数'); return; }
+  saveHistoryDays(hd);
+  try { if (typeof renderHistory === 'function') renderHistory(); } catch (e) {}
+  try { if (typeof renderWords === 'function') renderWords(); } catch (e) {}
+  showToast('已保存，等级已按新门槛重新计算');
+  document.getElementById('levelCfgPanel').classList.remove('show');
+}
+
+function resetLevelCfg() {
+  saveLevelThresholds(DEFAULT_LEVEL_THRESHOLDS.slice());
+  saveHistoryDays(DEFAULT_HISTORY_DAYS);
+  renderLevelCfg();
+  try { if (typeof DB !== 'undefined' && DB && DB.words && typeof renderLevelOverview === 'function') renderLevelOverview(); } catch (e) {}
+  try { if (typeof renderWords === 'function') renderWords(); } catch (e) {}
+  showToast('已恢复默认次数');
+}
+
+function toggleLevelCfgPanel() {
+  const panel = document.getElementById('levelCfgPanel');
+  if (!panel) return;
+  const tp = document.getElementById('themePanel');
+  if (tp) tp.classList.remove('show');
+  if (panel.classList.contains('show')) { panel.classList.remove('show'); return; }
+  renderLevelCfg();
+  panel.classList.add('show');
+}
 
 // 获取单词的总背诵次数（两个方向之和）
 function getWordStudyCount(w) {
@@ -2313,13 +2450,9 @@ function renderLevelOverview() {
     const lv = getWordLevel(w);
     counts[lv]++;
   });
-  // 等级净得分合计（记住 +1 / 忘记 −1）
-  const totalStudy = DB.words.reduce((s, w) => s + (w.studyCount || 0), 0);
-  const studiedWords = DB.words.filter(w => (w.studyCount || 0) > 0).length;
-  
   let html = '<div style="background:#fff;border-radius:12px;padding:12px;box-shadow:var(--card-shadow);margin-bottom:12px;">';
   html += '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">';
-  html += '<span style="font-size:13px;color:var(--gray);">总单词 ' + DB.words.length + ' 个 · 有得分 ' + studiedWords + ' 个 · 净得分合计 ' + totalStudy + ' 分</span>';
+  html += '<span style="font-size:13px;color:var(--gray);">总单词 ' + DB.words.length + ' 个</span>';
   html += '</div>';
   html += '<div style="display:flex;flex-wrap:wrap;gap:6px;">';
   for (let i = 1; i <= 7; i++) {
@@ -2361,17 +2494,13 @@ function filterByLevel(level) {
 // 显示等级统计弹窗
 function showLevelStats() {
   let counts = [0,0,0,0,0,0,0,0];
-  let totalStudy = 0;
   DB.words.forEach(w => {
     counts[getWordLevel(w)]++;
-    totalStudy += (w.studyCount || 0);
   });
   let html = '<div style="font-size:14px;line-height:2.2;">';
   html += '<div style="text-align:center;margin-bottom:12px;font-size:16px;font-weight:700;">⭐ 单词等级统计</div>';
   html += '<div style="background:var(--light-gray);border-radius:8px;padding:10px;margin-bottom:10px;">';
   html += '<div>总单词数：<b>' + DB.words.length + '</b></div>';
-  html += '<div>有得分单词：<b>' + DB.words.filter(w => (w.studyCount || 0) > 0).length + '</b></div>';
-  html += '<div>等级净得分合计：<b>' + totalStudy + '</b> 分</div>';
   html += '</div>';
   for (let i = 1; i <= 7; i++) {
     const pct = DB.words.length > 0 ? (counts[i] / DB.words.length * 100).toFixed(1) : '0.0';
@@ -2384,13 +2513,6 @@ function showLevelStats() {
     html += '<span style="font-size:12px;color:var(--gray);min-width:70px;text-align:right;">' + counts[i] + ' 个 (' + pct + '%)</span>';
     html += '</div>';
   }
-  html += '<div style="margin-top:12px;background:var(--light-gray);border-radius:8px;padding:10px;font-size:12px;color:var(--gray);line-height:2;">';
-  html += '<div style="font-weight:700;margin-bottom:4px;color:var(--dark);">各级所需背诵次数</div>';
-  const reqs = [1, 5, 10, 15, 20, 25, 30];
-  for (let i = 1; i <= 7; i++) {
-    html += '<div>' + LEVEL_NAMES[i] + '（' + i + '级）：累计 ' + reqs[i - 1] + ' 次背诵</div>';
-  }
-  html += '</div>';
   html += '</div>';
   showAlert(html);
 }
@@ -2416,7 +2538,6 @@ function resetWordLevel(id) {
     openWordDetail(id);
   }
   renderWords();
-  renderRanking();
   showToast('已重置为 0 级（未背诵）');
 }
 // 编辑弹窗中"刷新状态"按钮的点击处理
@@ -3467,7 +3588,6 @@ function confirmAddMaxLevel(ids) {
   if (done === 0) { showToast('所选单词已是满级'); return; }
   saveDB();
   renderWords();
-  renderRanking();
   renderLevelOverview();
   if (document.getElementById('modalWordDetail').classList.contains('active')) {
     // 若正在查看某个被提升的单词，刷新浮层
@@ -3577,7 +3697,8 @@ function switchPage(page, btn) {
 // 规则：以「第一次背诵」那一天的 0 点为起点，满 7 天固定退出；
 //       中途再背多少次都不会续期（history 只追加，判定永远只看最早一条）。
 // history 不参与等级 / studyCount / fc 等任何计算，对原有逻辑零影响。
-const HISTORY_DAYS = 7;
+const DEFAULT_HISTORY_DAYS = 7;
+let HISTORY_DAYS = loadHistoryDays();
 let historyOrder = localStorage.getItem('historyOrder') || 'desc'; // desc=新进在前 / asc=快到期在前
 
 function getWordHistory(w){ return (w && Array.isArray(w.history)) ? w.history : []; }
@@ -4011,36 +4132,53 @@ function onFormChange(){
   document.getElementById('draftHint').style.display = 'block';
 }
 
-// 放弃草稿，恢复原始内容
+// 清空单词表单的全部填写内容：文本、词性块、分组（无选择）、标签、词缀
+function clearWordForm(){
+  ['wordEn','wordPhonetic','wordPhrases','wordExamples','wordNotes'].forEach(function(id){
+    var el = document.getElementById(id); if(el) el.value='';
+  });
+  var posList = document.getElementById('posList');
+  if(posList){ posList.innerHTML=''; }
+  if(typeof addPosBlock==='function') addPosBlock();
+  if(typeof resetPosInflectionUI==='function'){ posList.querySelectorAll('.pos-block').forEach(function(b){ resetPosInflectionUI(b); }); }
+  // 分组：恢复选项后全部取消选中（空选即“无选择状态”）
+  if(typeof refreshGroupSelect==='function') refreshGroupSelect();
+  var sel = document.getElementById('wordGroup');
+  if(sel){ Array.prototype.forEach.call(sel.options, function(o){ o.selected=false; }); sel.value=''; sel.selectedIndex=-1; }
+  // 标签 / 词缀：恢复勾选列表后全部取消勾选
+  if(typeof refreshLabelCheckboxes==='function') refreshLabelCheckboxes();
+  if(typeof refreshAffixCheckboxes==='function') refreshAffixCheckboxes();
+  ['wordLabelSelect','wordAffixSelect'].forEach(function(id){
+    var c=document.getElementById(id);
+    if(c) c.querySelectorAll('input[type=checkbox]').forEach(function(cb){ cb.checked=false; });
+  });
+  ['wordLabelSearch','wordAffixSearch'].forEach(function(id){
+    var el=document.getElementById(id); if(el) el.value='';
+  });
+  if(typeof filterLabelCheckboxes==='function') filterLabelCheckboxes();
+  if(typeof filterAffixCheckboxes==='function') filterAffixCheckboxes();
+  var hint=document.getElementById('draftHint'); if(hint) hint.style.display='none';
+  var title=document.getElementById('wordModalTitle');
+  if(title && currentEditWordId) title.textContent='编辑单词（已清空）';
+  else if(title) title.textContent='添加单词';
+}
+// 清空所有填写内容（含分组/标签/词缀取消选择）；新增与编辑模式行为一致
 function discardDraft(){
   draftData = null;
-  if(!currentEditWordId){
-    // 新增模式：清空所有
-    document.getElementById('wordEn').value='';
-    document.getElementById('wordPhonetic').value='';
-    document.getElementById('wordPhrases').value='';
-    document.getElementById('wordExamples').value='';
-    document.getElementById('wordNotes').value='';
-    document.getElementById('posList').innerHTML='';
-    addPosBlock();
-    refreshGroupSelect();
-    refreshLabelCheckboxes();
-    refreshAffixCheckboxes();
-    document.getElementById('draftHint').style.display='none';
-    document.getElementById('wordModalTitle').textContent = '添加单词';
-    showToast('草稿已清除');
-    return;
-  }
-  const w = DB.words.find(w=>w.id===currentEditWordId);
-  if(!w) return;
-  // 恢复原始数据
-  restoreWordToForm(w);
-  showToast('已恢复原始内容，草稿已清除');
+  try{ if(typeof clearWordForm==='function') clearWordForm(); }catch(e){}
+  showToast('已清空所有填写内容');
 }
 function closeModal(id) {
   // 关闭编辑窗口前自动保存草稿
   if(id==='modalAddWord'){
     autoSaveDraft();
+    // 修复：退出弹窗必须结束编辑态，否则下次打开添加页会被当成编辑同一个单词
+    currentEditWordId = null;
+    if(draftData && draftData._mode==='edit') draftData = null;
+    var _t = document.getElementById('wordModalTitle');
+    if(_t) _t.textContent = '添加单词';
+    var _h = document.getElementById('draftHint');
+    if(_h) _h.style.display = 'none';
   }
   document.getElementById(id).classList.remove('show');
 }
@@ -4106,9 +4244,8 @@ function renderHome() {
   renderAffixes();
   // 派生词
   renderDerivatives();
-  // 排行榜
   refreshRankingBadges();
-  renderRanking();
+
   renderLevelOverview();
   refreshScopeRangeDesc();
   // 应用折叠状态
@@ -4174,7 +4311,6 @@ let rankingMode = 'cn2en';
 // 初始化榜单方向标记，用于「背诵」按钮跟随当前榜单配色
 try { document.body.setAttribute('data-rank-mode', rankingMode); } catch(e){}
 
-// 生成单个榜单：净忘次数（小数）向上取整后参与筛选与排序，取前 RANKING_LIMIT
 function buildRankingHTML(mode){
   const sorted = [...DB.words]
     .map(w => ({w, v: Math.ceil(getFc(w,mode)[mode])}))
@@ -5034,7 +5170,8 @@ function saveWord() {
     }
     const finalIds = selectedGroupIds.length>0 ? selectedGroupIds : getWordGroupIds(w);
     addWordToGroups(w, finalIds);
-    Object.assign(w,{en, phonetic, poses, phrases, examples, labels, affixes});
+    Object.assign(w,{en, poses, phrases, examples, labels, affixes});
+    if(phonetic){ if(!String(w.phonetic||'').trim()) w.phonetic = phonetic; } else { w.phonetic = ''; }
     // 备注：追加本次新增的，不覆盖旧备注
     if(notesNow.length>0){
       w.notes = mergeWordNotes(w.notes, notesNow);
@@ -5054,6 +5191,12 @@ function saveWord() {
     } else {
       showToast('该单词已存在，已并入原单词并加入所选分组');
     }
+    // 音标以原先的为准：原词已有音标则不清空、不覆盖；原词没有才补上本次填的
+    if(phonetic && !String(exist.phonetic||'').trim()){ exist.phonetic = phonetic; }
+    // 短语、例句、备注：只要不同就补充（去重追加，不覆盖旧内容）
+    if(appendDedupeArr(exist.phrases, phrases)) mergeCount++;
+    if(appendDedupeArr(exist.examples, examples)) mergeCount++;
+    if(appendDedupeNotes(exist.notes, notesNow)) mergeCount++;
     closeModal('modalAddWord'); renderHome(); clearDraft(); return;
   } else {
     const nw = {id:genId(), groupId, groupIds:selectedGroupIds, en, phonetic, poses, phrases, examples, labels, affixes, forgetCount:0,
@@ -5064,6 +5207,35 @@ function saveWord() {
   saveDB(); closeModal('modalAddWord'); renderHome();
   clearDraft();  // 保存成功，清除草稿
   showToast(currentEditWordId?'单词已更新':'单词已添加');
+}
+
+
+// ===== 短语/例句/备注去重补充（仅新增，不改变既有合并逻辑） =====
+function appendDedupeArr(target, arr){
+  if(!Array.isArray(arr) || arr.length === 0) return false;
+  if(!Array.isArray(target)) return false;
+  const list = target;
+  const exist = list.map(x => String(x||'').trim().toLowerCase()).filter(Boolean);
+  let added = false;
+  arr.forEach(function(x){
+    const s = String(x||'').trim();
+    if(s && !exist.includes(s.toLowerCase())){ list.push(s); exist.push(s.toLowerCase()); added = true; }
+  });
+  return added;
+}
+function appendDedupeNotes(target, arr){
+  if(!Array.isArray(arr) || arr.length === 0) return false;
+  const list = Array.isArray(target) ? target : [];
+  const exist = list.map(n => String(n && n.text || '').trim().toLowerCase()).filter(Boolean);
+  let added = false;
+  arr.forEach(function(n){
+    const t = String(n && n.text || n || '').trim();
+    if(t && !exist.includes(t.toLowerCase())){
+      list.push({ id: (typeof genId==='function'? genId() : String(Date.now()+Math.random())), text: t, time: Date.now() });
+      exist.push(t.toLowerCase()); added = true;
+    }
+  });
+  return added;
 }
 
 // ========== 单词列表 ==========
@@ -5381,7 +5553,6 @@ function renderWordList(){
         ${exampleHtml}
         ${labelHtml||affixHtml?'<div class="word-extra-tags">'+(labelHtml+affixHtml)+'</div>':''}
         ${(w.notes||[]).length>0?`<div class="word-has-note"><span class="wn-dot"></span>📝 有 ${(w.notes||[]).length} 条备注</div>`:''}
-        ${(()=>{const fc=getFc(w,'cn2en'); const a=Math.ceil(fc.cn2en), b=Math.ceil(fc.en2cn); return a>0||b>0?`<div style="font-size:12px;color:var(--danger);margin-top:6px;">⚠️ 忘记 中→英 ${a} / 英→中 ${b} 次</div>`:'';})()}
       </div>
       <div class="word-actions">
         <button class="btn-edit" onclick="editWord('${w.id}')">✏️ 编辑</button>
@@ -5657,7 +5828,7 @@ function renderWordDetail(w){
   <div class="word-detail-head">
     <div class="word-detail-en">${escapeHtml(w.en)}</div>
     ${w.phonetic?`<div class="word-detail-phonetic">${escapeHtml(w.phonetic)}</div>`:''}
-    <div class="word-detail-group">📁 ${groupListHtml?groupListHtml:'未分组'}${w.fav?'　<span class="word-detail-fav" title="已收藏">❤️ 已收藏</span>':''}</div>
+    <div class="word-detail-group">📁 ${groupListHtml?groupListHtml:'未分组'}${w.fav?'　<span class="word-detail-fav" title="已收藏">❤️ 已收藏</span>':''}${isStudyingWord(w)?'　<span class="word-detail-studying" title="在忘记榜上：只记忘记榜次数，不记等级分">正在背诵</span>':''}</div>
     <button class="wd-fav-btn${w.fav?' faved':''}" data-wd-fav-id="${w.id}" onclick="toggleFav('${w.id}',this)">${w.fav?'❤️ 取消收藏':'🤍 收藏'}</button>
   </div>
   <div class="word-detail-block">
@@ -6757,24 +6928,42 @@ function showAnswer() {
     if(w) triggerStudySpeak(w.en);
   }
 }
-// 是否属于「背诵榜」发起的背诵：只看当前背诵范围是否等于背诵榜名单。
-// 不依赖任何 window 临时标记，因此不会被 switchPage 内部的 startStudy() 空跑清掉；
-// 范围不存在时返回 false（普通入口正常记分）。
-function isBoardStudyMode(){
-  const set = window._studyScope;
-  if(!set || set.size === 0) return false;
-  const same = function(ids){
-    if(!ids || ids.length !== set.size) return false;
-    for(let i=0;i<ids.length;i++){ if(!set.has(ids[i])) return false; }
-    return true;
-  };
-  return same(getBoardIds('en2cn')) || same(getBoardIds('cn2en'));
+/* ===== 正在背诵（忘记榜上的词）：只记忘记榜次数，不记等级分 ===== */
+function isStudyingWord(w){
+  if(!w) return false;
+  try{
+    var f1 = getFc(w,'cn2en');
+    if(Math.ceil((f1 && f1.cn2en) || 0) > 0) return true;
+    var f2 = getFc(w,'en2cn');
+    if(Math.ceil((f2 && f2.en2cn) || 0) > 0) return true;
+  }catch(e){}
+  return false;
+}
+/* 只做「忘记榜次数」记账；返回 true 表示已处理，调用方直接 return */
+function studyingScore(w, remembered){
+  if(!isStudyingWord(w)) return false;
+  var f = getFc(w, studyMode);
+  f[studyMode] = remembered
+    ? Math.max(0, +((f[studyMode] || 0) - 0.5).toFixed(1))
+    : ((f[studyMode] || 0) + 1);
+  saveDB();
+  if(typeof refreshRankingBadges === 'function') refreshRankingBadges();
+  if(typeof renderRanking === 'function') renderRanking();
+  return true;
 }
 function markWord(remembered) {
   const w = studyQueue[studyIndex];
   if(!w) return;
   // 防重复计分：同一张卡只允许记一次分（键盘快捷键 / 连点按钮都会重复触发本函数）
   if(studyCurrentShown === false) return;
+  // 【修复】忘记榜上的词：忘记=只+1、记住=只-0.5（都不碰 studyCount，等级分不涨），
+  // 两种操作都 studyIndex++ 跳到下一个单词；背到最后一个词时能走到结束分支，保留「🎉 本轮背诵完成」提示。
+  if(studyingScore(w, remembered === true)){
+    studyCurrentShown = false;
+    studyIndex++;
+    if(typeof renderStudyCard==='function') renderStudyCard();
+    return;
+  }
   studyCurrentShown = false;
   // 等级积分：记住 +1，忘记 −1（最低 0，不倒扣成负分）；等级由净得分决定
   // 背诵榜来的单词：等级（studyCount）完全不动 = 不记熟练度；
@@ -6782,13 +6971,13 @@ function markWord(remembered) {
   // 普通入口（背诵本组等）与原来完全一致：记住 +1 / 忘记 −1，fc 对应 −0.5 / +1。
   if(!w.studyCount) w.studyCount = 0;
   const fc = getFc(w, studyMode);
-  const fromBoard = isBoardStudyMode();
+  const fromBoard = false; // 【忘记榜已移除】原为 isBoardStudyMode()，现所有背诵入口记分规则一致
   if(remembered){
     if(!fromBoard) w.studyCount = w.studyCount + 1;                   // 记住 +1 分（背诵榜上不加）
     fc[studyMode] = Math.max(0, +(fc[studyMode] - 0.5).toFixed(1));   // 记对一次 −0.5（榜上也扣）
   } else {
     if(!fromBoard) w.studyCount = Math.max(0, w.studyCount - 1);      // 忘记 −1 分，但不到 0 以下
-    if(!fromBoard) fc[studyMode] = fc[studyMode] + 1;          // 忘记一次 +1（榜上不凭空涨榜）
+    if(!fromBoard) fc[studyMode] = fc[studyMode] + 1;          // 忘记一次 +1
   }
   // 词历：记录本次背诵时间（毫秒时间戳，只追加不覆盖）。
   // 只有第一次背诵的时间决定停留窗口，重复背诵不会续期。
@@ -6798,9 +6987,10 @@ function markWord(remembered) {
   // 保留首条 + 最近 19 条即可，单单词时间戳从最多 500 条降到 20 条（省约 95%）
   if(w.history.length > 20) w.history = [w.history[0]].concat(w.history.slice(-19));
   saveDB();
+  refreshRankingBadges();
+  renderRanking();
   studyIndex++;
   renderStudyCard();
-  renderRanking();
 }
 function openStudyWordDetail(){
   const w = studyQueue[studyIndex];
@@ -7119,6 +7309,10 @@ function toggleThemePanel(e) {
 document.addEventListener('click', function(e) {
   const panel = document.getElementById('themePanel');
   if (!panel) return;
+  var lpanel = document.getElementById('levelCfgPanel');
+  if (lpanel && !lpanel.contains(e.target) && !e.target.closest('#levelCfgBtn') && !e.target.closest('.settings-switch') && !e.target.closest('input[type=number]')) {
+    lpanel.classList.remove('show');
+  }
   if (!panel.contains(e.target) && !e.target.closest('[data-page="theme"]') && !e.target.closest('.theme-btn') && !e.target.closest('.seg-btn') && !e.target.closest('.settings-switch') && !e.target.closest('input[type=range]')) {
     panel.classList.remove('show');
   }
@@ -7126,6 +7320,11 @@ document.addEventListener('click', function(e) {
 
 // 换色按钮：点击切换面板显示（用事件监听绑定，避免 onclick 被事件链干扰）
 document.addEventListener('DOMContentLoaded', function() {
+  var lbtn = document.getElementById('levelCfgBtn');
+  if (lbtn) lbtn.addEventListener('click', function(e) {
+    e.stopPropagation();
+    toggleLevelCfgPanel();
+  });
   var btn = document.getElementById('colorBtn');
   if (!btn) return;
   btn.addEventListener('click', function(e) {
@@ -7369,7 +7568,7 @@ idbGetRaw().then(function(str){
       <div style="font-size:11px; color:#999; margin-bottom:4px;">添加到词库时写入</div>
       <div style="display:flex; gap:10px; flex-wrap:wrap; font-size:13px;" id="lkPick"></div>
       <button id="lkAdd" class="btn btn-primary btn-block" style="margin-top:10px;">确认添加到词库</button>
-      <div style="font-size:11px; color:#aaa; margin-top:6px;">英文释义不会写进中文释义栏；只有勾选「释义（英文）」时才写入备注栏。</div>
+      <div style="font-size:11px; color:#aaa; margin-top:6px;">点击英文释义和例句可以加进资料</div>
     </div>
   </div>
 </div>
@@ -7379,6 +7578,7 @@ idbGetRaw().then(function(str){
   'use strict';
   var LS_CACHE='lookup_cache_v2', LS_REC='lookup_recent_v1', LS_TR='def_trans_cache_v1', LS_OPT='lookup_opt_v1';
   var cache={}, recent=[], trCache={}, opt={trDef:false, trEx:false};
+  var lkHist=[];
   try{ cache=JSON.parse(localStorage.getItem(LS_CACHE)||'{}')||{}; }catch(e){ cache={}; }
   try{ recent=JSON.parse(localStorage.getItem(LS_REC)||'[]')||[]; }catch(e){ recent=[]; }
   try{ trCache=JSON.parse(localStorage.getItem(LS_TR)||'{}')||{}; }catch(e){ trCache={}; }
@@ -7392,6 +7592,41 @@ idbGetRaw().then(function(str){
   var cur=null;
 
   function esc(s){ return String(s==null?'':s).replace(/[&<>"]/g,function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); }
+
+  /* ===== 音标复制：在线查询音标旁的复制按钮 ===== */
+  function copyPhoneticText(t, btn){
+    var s=String(t==null?'':t).trim();
+    if(!s) return;
+    var done=function(){
+      if(!btn) return;
+      var _t=btn.textContent;
+      btn.classList.add('copied'); btn.textContent='✓ 已复制';
+      setTimeout(function(){ if(btn){ btn.classList.remove('copied'); btn.textContent=_t||'📋 复制'; } }, 1200);
+    };
+    try{
+      if(navigator.clipboard && navigator.clipboard.writeText){ navigator.clipboard.writeText(s).then(done, function(){ fallbackCopy(s, done); }); return; }
+    }catch(e){}
+    fallbackCopy(s, done);
+  }
+  function fallbackCopy(s, done){
+    try{
+      var ta=document.createElement('textarea');
+      ta.value=s; ta.style.position='fixed'; ta.style.opacity='0';
+      document.body.appendChild(ta); ta.select();
+      var ok=false; try{ ok=document.execCommand('copy'); }catch(e2){}
+      document.body.removeChild(ta);
+      if(ok && done) done();
+    }catch(e3){}
+  }
+  if(!window._phCopyBound){
+    window._phCopyBound=true;
+    document.addEventListener('click', function(ev){
+      var btn=ev.target && ev.target.closest ? ev.target.closest('.ph-copy-btn') : null;
+      if(!btn) return;
+      ev.preventDefault(); ev.stopPropagation();
+      copyPhoneticText(btn.getAttribute('data-ph'), btn);
+    }, true);
+  }
   function isCn(s){ return /[\u4e00-\u9fa5]/.test(String(s||'')); }
   function setTip(t){ if($('lkTip')) $('lkTip').textContent=t||''; }
   function toast(t){ try{ if(typeof showToast==='function'){ showToast(t); return; } }catch(e){} setTip(t); }
@@ -7404,22 +7639,37 @@ idbGetRaw().then(function(str){
       })['catch'](function(){ if(done) return; done=true; clearTimeout(timer); cb(null,'net'); });
     }catch(e){ if(done) return; done=true; clearTimeout(timer); cb(null,'err'); }
   }
+  function collectRel(w, arr){
+    var t=String(w==null?'':w).trim().replace(/\s+/g,' ');
+    if(!t || t.length>40) return;
+    if(arr.some(function(x){ return x.toLowerCase()===t.toLowerCase(); })) return;
+    arr.push(t);
+  }
   function lookupDefs(word, cb){
     getJSON('https://api.dictionaryapi.dev/api/v2/entries/en/'+encodeURIComponent(word), function(d,err){
       if(!d || !d.length){ cb(null,err||'empty'); return; }
-      var e=d[0], ph='', audio='', defs=[], ex='';
+      var e=d[0], ph='', audio='', defs=[], ex='', exs=[], syns=[], ants=[], _firstDone=false;
       try{
         var p=e.phonetics||[];
         for(var i=0;i<p.length;i++){ if(p[i].text && !ph) ph=p[i].text; if(p[i].audio && !audio) audio=p[i].audio; }
         if(!ph && e.phonetic) ph=e.phonetic;
         (e.meanings||[]).forEach(function(m){
+          (m.synonyms||[]).forEach(function(s){ collectRel(s, syns); });
+          (m.antonyms||[]).forEach(function(s){ collectRel(s, ants); });
           (m.definitions||[]).forEach(function(x){
             if(x.definition) defs.push((m.partOfSpeech?m.partOfSpeech+'. ':'')+x.definition);
-            if(!ex && x.example) ex=x.example;
+            if(x.example){
+              if(!ex) ex=x.example;
+              var _t=String(x.example).trim();
+              if(!_firstDone) { _firstDone=true; _t=''; }   // 第一句直接删除（不渲染、不写入）
+              if(_t && !exs.some(function(o){ return o.t.toLowerCase()===_t.toLowerCase(); })) exs.push({p:m.partOfSpeech||'', t:_t});
+            }
+            (x.synonyms||[]).forEach(function(s){ collectRel(s, syns); });
+            (x.antonyms||[]).forEach(function(s){ collectRel(s, ants); });
           });
         });
       }catch(e2){}
-      cb({ph:ph, audio:audio, defs:defs, example:ex}, null);
+      cb({ph:ph, audio:audio, defs:defs, example:ex, exs:exs, syns:syns, ants:ants}, null);
     });
   }
   function translate(q, from, to, cb){
@@ -7440,34 +7690,175 @@ idbGetRaw().then(function(str){
     });
   }
 
+  function relPick(o, k){
+    var a=(o&&o[k])||[];
+    return a.slice(0,12).map(function(w){
+      return '<button type="button" class="lk-rel" data-w="'+esc(w)+'" style="display:inline-block; font-size:12px; padding:3px 9px; margin:2px 4px 2px 0; border-radius:10px; cursor:pointer; border:1px solid '+
+             (k==='syns' ? '#9ad9c4; background:#e8f7f1; color:#0f9d76;' : '#f4b9c4; background:#fdeef1; color:#d63b5c;')+
+             '">'+esc(w)+'</button>';
+    }).join('');
+  }
+  function relHtml(){
+    var src=null;
+    if(cur && cur.rel) src=cur.rel;
+    else if(cur && ((cur.syns&&cur.syns.length)||(cur.ants&&cur.ants.length))) src={syns:cur.syns||[], ants:cur.ants||[]};
+    if(!src) return '';
+    var a=relPick(src,'syns'), b=relPick(src,'ants');
+    if(!a && !b) return '';
+    var h='<div style="margin-top:6px;">';
+    if(a) h+='<div style="margin:4px 0;"><div style="font-size:11px; color:#999;">近义词（FreeDictionary）</div><div>'+a+'</div></div>';
+    if(b) h+='<div style="margin:4px 0;"><div style="font-size:11px; color:#999;">反义词（FreeDictionary）</div><div>'+b+'</div></div>';
+    return h+'</div>';
+  }
+  /* ===== 英文释义白框选中状态（与例句同一套逻辑） ===== */
+  function defPickWantAll(){
+    return false;  // 该选项已锁定开启（渲染中已删除）；初始一律不亮，手动点选后只写点亮的
+  }
+  function defPickTouched(){
+    try{ return localStorage.getItem('lk_defPick_v1')==='1' || !!localStorage.getItem('lk_defSel_v1'); }catch(e){ return false; }
+  }
+  function defSelected(){
+    var all=(cur&&cur.defs)||[], want=defPickWantAll();
+    if(!defPickTouched()) return want ? all.map(function(d,i){ return 'd'+i; }) : [];
+    var keep={};
+    try{ keep=JSON.parse(localStorage.getItem('lk_defSel_v1')||'{}')||{}; }catch(e){}
+    var out=[];
+    all.forEach(function(d,i){ if(keep['d'+i]) out.push('d'+i); });
+    return out;
+  }
+  function toggleDefPick(k){
+    var keep={};
+    try{ keep=JSON.parse(localStorage.getItem('lk_defSel_v1')||'{}')||{}; }catch(e){}
+    if(keep[k]) delete keep[k]; else keep[k]=1;
+    try{ localStorage.setItem('lk_defSel_v1', JSON.stringify(keep)); localStorage.setItem('lk_defPick_v1','1'); }catch(e){}
+    render();
+  }
+  function resetDefPick(){
+    try{ localStorage.removeItem('lk_defSel_v1'); localStorage.removeItem('lk_defPick_v1'); }catch(e){}
+  }
+  function exShowTr(){ return !!opt.trEx; }
+  function exTranslate(){
+    if(!cur || !exShowTr()) return;
+    var list=exList();
+    if(!list.length) return;
+    cur.exTrMap=cur.exTrMap||{};
+    list.forEach(function(o,i){
+      var _k=exKey(o,i);
+      if(cur.exTrMap[_k]!==undefined && cur.exTrMap[_k]!=='') return;
+      o.tr='';
+      translate(o.t, 'en', 'zh-CN', function(t){
+        cur.exTrMap[_k]=t||'';
+        o.tr=cur.exTrMap[_k];
+        if(o.p==='' && i===0 && t) cur.exTr=t;
+        render();
+      });
+    });
+  }
+  function exList(){
+    var out=[], seen={};
+    function push(p,t){
+      t=String(t||'').trim(); if(!t) return;
+      var k=(p||'')+'|'+t.toLowerCase();
+      if(seen[k]) return; seen[k]=1; out.push({p:p||'', t:t});
+    }
+    // 第一句例句直接删除（不再渲染、不再翻译、不再写入），其余例句前移
+    ((cur && cur.exs)||[]).forEach(function(o){ if(o && o.t) push(o.p, o.t); });
+    return out.slice(0,6);
+  }
+  function exKey(o,i){ return (o.p||'d')+'|'+i; }
+  function exPickWantAll(){
+    return false;  // 该选项已锁定开启（渲染中已删除）；初始一律不亮，手动点选后只写点亮的
+  }
+  function exPickTouched(){
+    try{ return localStorage.getItem('lk_exPick_v1')==='1' || !!localStorage.getItem('lk_exSel_v1'); }catch(e){ return false; }
+  }
+  function exSelected(){
+    var all=exList(), want=exPickWantAll();
+    if(!exPickTouched()) return want ? all.map(function(o,i){ return exKey(o,i); }) : [];
+    var keep={};
+    try{ (JSON.parse(localStorage.getItem('lk_exSel_v1')||'[]')||[]).forEach(function(k){ keep[k]=1; }); }catch(e){}
+    var out=[];
+    all.forEach(function(o,i){ if(keep[exKey(o,i)]) out.push(exKey(o,i)); });
+    return out;
+  }
+  function toggleExPick(k){
+    var keep={};
+    try{ (JSON.parse(localStorage.getItem('lk_exSel_v1')||'[]')||[]).forEach(function(x){ keep[x]=1; }); }catch(e){}
+    if(keep[k]) delete keep[k]; else keep[k]=1;
+    try{ localStorage.setItem('lk_exSel_v1', JSON.stringify(Object.keys(keep))); }catch(e){}
+    try{ localStorage.setItem('lk_exPick_v1','1'); }catch(e){}
+    render();
+  }
+  function resetExPick(){
+    try{ localStorage.removeItem('lk_exSel_v1'); localStorage.removeItem('lk_exPick_v1'); }catch(e){}
+  }
   function render(){
     var r=$('lkResult'); if(!r) return;
     if(!cur){ r.innerHTML=''; $('lkPickWrap').style.display='none'; return; }
     var h='';
+    if(lkHist.length){
+      var _hp=lkHist[lkHist.length-1]||{};
+      h+='<div style="margin-bottom:6px; display:flex; align-items:center; gap:6px; flex-wrap:wrap;"><button type="button" id="lkBack" style="padding:5px 12px; font-size:12px; border-radius:14px; border:1px solid var(--border); background:#fff; color:var(--gray); cursor:pointer;">← 返回上一个词'+(_hp.word?'：'+esc(_hp.word):'')+'</button>'+
+         '<button type="button" id="lkBackAll" style="padding:5px 10px; font-size:12px; border-radius:14px; border:1px solid var(--border); background:#fff; color:var(--gray); cursor:pointer;">↺ 回到最初（'+lkHist.length+'）</button></div>';
+    }
     if(cur.ph || cur.audio){
       h+='<div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:6px;">';
+      if(cur.word) h+='<span style="font-size:17px; font-weight:700;">'+esc(cur.word)+'</span>';
       if(cur.ph) h+='<span style="font-size:16px; font-weight:600;">'+esc(cur.ph)+'</span>';
+      if(cur.ph) h+=' <button type="button" id="lkCopyPh" class="ph-copy-btn" data-ph="'+esc(cur.ph)+'" title="复制音标">📋 复制</button>';
       if(cur.audio) h+='<button id="lkSpeak" class="btn" style="padding:5px 10px; font-size:12px;">🔊 朗读</button>';
       h+='</div>';
     }
     if(cur.cn) h+='<div style="margin:4px 0;"><span style="color:var(--primary); font-weight:600;">中文（MyMemory）</span>：'+esc(cur.cn)+'</div>';
     if(cur.defs && cur.defs.length){
-      h+='<div style="margin-top:6px;"><div style="font-size:11px; color:#999;">英文释义（'+(opt.trDef?'翻译后逐行显示':'仅原文写入备注')+'）</div>';
+      var _defSel=defSelected();
+      h+='<div style="margin-top:6px;"><div style="font-size:11px; color:#999;">英文释义'+(opt.trDef?'（翻译后逐行显示）':'（仅原文写入备注）')+' · 点击白框选中（'+(defPickTouched()?('已选 '+_defSel.length+' 条'):(defPickWantAll()?'已全选':'未选中'))+'）</div>';
       cur.defs.forEach(function(d,i){
-        h+='<div style="margin:3px 0 3px 8px;">· '+esc(d);
-        if(opt.trDef) h+='<div style="margin-left:10px; color:var(--primary);">'+(cur.defTr&&cur.defTr[i]?esc(cur.defTr[i]):'<span style="color:#bbb;">译文加载中…</span>')+'</div>';
-        h+='</div>';
+        var _dk='d'+i, _don=_defSel.indexOf(_dk)>=0;
+        h+='<div class="lk-def-item" data-k="'+_dk+'" style="margin:5px 0; padding:8px 10px; border-radius:8px; cursor:pointer; border:1px solid '+(_don?'var(--primary)':'var(--border)')+'; background:'+(_don?'rgba(67,97,238,0.10)':'#fff')+';">'+
+           '<span>· '+esc(d)+'</span>'+
+           (opt.trDef ? '<div style="margin-top:3px; color:var(--primary);">'+(cur.defTr&&cur.defTr[i]?esc(cur.defTr[i]):'<span style="color:#bbb;">译文加载中…</span>')+'</div>' : '')+
+           '</div>';
       });
       h+='</div>';
     }
-    if(cur.example){
-      h+='<div style="margin-top:6px;"><span style="font-size:11px; color:#999;">例句'+(opt.trEx?'（翻译后写入）':'')+'</span>'+
-         '<div style="margin-left:8px; font-style:italic;">'+esc(cur.example)+'</div>'+
-         (opt.trEx ? '<div style="margin-left:14px; color:var(--primary);">'+(cur.exTr?esc(cur.exTr):'<span style="color:#bbb;">译文加载中…</span>')+'</div>' : '')+
-         '</div>';
+    var _exAll=exList();
+    if(_exAll.length){
+      var _exSel=exSelected();
+      h+='<div style="margin-top:6px;"><span style="font-size:11px; color:#999;">例句'+(opt.trEx?'（翻译后写入）':'')+' · 点击白框选中（'+(exPickTouched()?('已选 '+_exSel.length+' 句'):(exPickWantAll()?'已全选':'未选中'))+'）</span>';
+      _exAll.forEach(function(o,i){
+        var _k=exKey(o,i), _on=_exSel.indexOf(_k)>=0;
+        h+='<div class="lk-ex-item" data-k="'+_k+'" style="margin:5px 0; padding:8px 10px; border-radius:8px; cursor:pointer; border:1px solid '+(_on?'var(--primary)':'var(--border)')+'; background:'+(_on?'rgba(67,97,238,0.10)':'#fff')+';">'+
+           (o.p?'<span style="font-size:11px; color:var(--primary);">'+esc(o.p)+'. </span>':'')+
+           '<span style="font-style:italic;">'+esc(o.t)+'</span>'+
+           (exShowTr() ? '<div style="margin-top:3px; color:var(--primary);">'+(o.p?'<span style="font-size:11px;">'+esc(o.p)+'. </span>':'')+(((o.tr!==undefined&&o.tr!=='')?o.tr:(cur.exTrMap&&cur.exTrMap[exKey(o,i)]))?esc((o.tr!==undefined&&o.tr!=='')?o.tr:cur.exTrMap[exKey(o,i)]):'<span style="color:#bbb;">译文加载中…</span>')+'</div>' : '')+
+           '</div>';
+      });
+      h+='</div>';
     }
-    if(!cur.ph && !cur.cn && !cur.example) h+='<div style="color:var(--gray);">未查到内容，可改用手机语音朗读。</div>';
+    h+=relHtml();
+    if(!cur.ph && !cur.cn && !cur.example && !(cur.exs||[]).length) h+='<div style="color:var(--gray);">未查到内容，可改用手机语音朗读。</div>';
+    if(cur.cands && cur.cands.length){
+      h+='<div style="margin-top:8px; border-top:1px dashed var(--border); padding-top:8px;">'+
+         '<div style="font-size:11px; color:#999; margin-bottom:4px;">中文译文：'+esc(cur.cn)+'</div>'+
+         '<div style="font-size:11px; color:#999; margin-bottom:4px;">下面是译文里的全部英文单词（按原句顺序，含 a / the 等虚词），点一个查看它的音标和例句</div>'+
+         '<div style="display:flex; flex-wrap:wrap; gap:6px;">'+
+         cur.cands.map(function(w){ return '<button type="button" class="lk-cand" data-w="'+esc(w)+'" style="padding:5px 10px; font-size:13px; border-radius:14px; border:1px solid '+(cur.word&&w.toLowerCase()===cur.word.toLowerCase()?'var(--primary)':'var(--border)')+'; background:'+(cur.word&&w.toLowerCase()===cur.word.toLowerCase()?'var(--primary)':'#fff')+'; color:'+(cur.word&&w.toLowerCase()===cur.word.toLowerCase()?'#fff':'var(--dark)')+'; cursor:pointer;">'+esc(w)+'</button>'; }).join('')+
+         '</div></div>';
+    }
     r.innerHTML=h;
+    Array.prototype.forEach.call(r.querySelectorAll('.lk-cand'), function(b){
+      b.onclick=function(){ pickCand(b.getAttribute('data-w')); };
+    });
+    Array.prototype.forEach.call(r.querySelectorAll('.lk-rel'), function(b){
+      b.onclick=function(){ pickRel(b.getAttribute('data-w')); };
+    });
+    if($('lkBack')){
+      $('lkBack').onclick=function(){ backWord(); };
+    }
+    if($('lkBackAll')){
+      $('lkBackAll').onclick=function(){ backWordAll(); };
+    }
     if(cur.audio && $('lkSpeak')){
       $('lkSpeak').onclick=function(){ try{ new Audio(cur.audio).play(); }catch(e){} };
     }
@@ -7480,6 +7871,8 @@ idbGetRaw().then(function(str){
     var savedPick={};
     try{ savedPick=JSON.parse(localStorage.getItem('lk_pick_v1')||'{}')||{}; }catch(e){}
     if(savedPick.enmean!==true) savedPick.enmean=false;
+    // 「释义（英文）」「例句」不再渲染勾选项，改为锁定开启（隐藏 input 保持原有读取逻辑不变）
+    picks=picks.filter(function(p){ return p.k!=='enmean' && p.k!=='example'; });
     $('lkPick').innerHTML=picks.map(function(p){
       var ck = savedPick[p.k]===true && p.ok;
       return '<label style="display:flex; align-items:center; gap:4px; '+(p.ok?'':'opacity:.4;')+'">'+
@@ -7491,26 +7884,158 @@ idbGetRaw().then(function(str){
         try{ o=JSON.parse(localStorage.getItem('lk_pick_v1')||'{}')||{}; }catch(e){}
         o[cb.getAttribute('data-k')]=cb.checked;
         try{ localStorage.setItem('lk_pick_v1', JSON.stringify(o)); }catch(e){}
+        if(cb.getAttribute('data-k')==='example'){ resetExPick(); render(); }
+        if(cb.getAttribute('data-k')==='enmean'){ resetDefPick(); render(); }
       };
     });
     $('lkPickWrap').style.display='block';
+    // 锁定开启：补充两个隐藏勾选框，不显示但始终为 checked
+    ['enmean','example'].forEach(function(k){
+      if($('lkPick').querySelector('input[data-k='+k+']')) return;
+      var i=document.createElement('input');
+      i.type='checkbox'; i.setAttribute('data-k',k); i.checked=true; i.style.display='none';
+      $('lkPick').appendChild(i);
+    });
+    try{ exTranslate(); }catch(e){}
+  }
+
+  document.addEventListener('click', function(e){
+    var t=e.target; if(!t || !t.closest) return;
+    var box=t.closest('.lk-ex-item') || t.closest('.lk-def-item');
+    if(!box || !$('lkResult') || !$('lkResult').contains(box)) return;
+    try{ e.preventDefault(); e.stopPropagation(); }catch(e2){}
+    var _k=box.getAttribute('data-k')||'';
+    if(t.closest('.lk-def-item')) toggleDefPick(_k); else toggleExPick(_k);
+  }, true);
+
+  function pickCands(text){
+    var out=[];
+    String(text||'').split(/[\s,，;；。.!?！？:：、\/（）()\[\]"']+/).forEach(function(t){
+      var w=t.replace(/[^A-Za-z'’-]/g,'').replace(/^['"“”‘’]+|['"“”‘’]+$/g,'');
+      if(!w) return;
+      if(out.some(function(x){ return x.toLowerCase()===w.toLowerCase(); })) return;
+      out.push(w);
+    });
+    return out;
+  }
+  function pickCand(w){
+    if(!cur || !w) return;
+    var key=w.toLowerCase();
+    cur.word=w; cur.cands=pickCands(cur.cn);
+    if(cache[key] && cache[key].d){
+      var c=cache[key].d;
+      cur.ph=c.ph||''; cur.audio=c.audio||''; cur.defs=c.defs||[]; cur.example=c.example||''; cur.exs=c.exs||[]; cur.syns=c.syns||[]; cur.ants=c.ants||[];
+      if(cur.defTr) cur.defTr={}; cur.exTr='';
+      render(); afterPick();
+      return;
+    }
+    cur.ph=''; cur.audio=''; cur.defs=[]; cur.example=''; cur.exs=[]; cur.syns=[]; cur.ants=[]; cur.defTr=null; cur.exTr=''; cur.exTrMap=null;
+    setTip('正在查询「'+w+'」…'); render();
+    lookupDefs(w, function(d){
+      if(d){
+        cur.ph=d.ph; cur.audio=d.audio; cur.defs=d.defs; cur.example=d.example;
+        cur.syns=d.syns||[]; cur.ants=d.ants||[];
+        cache[key]={t:Date.now(),d:d}; saveCache();
+      }
+      if(!cur.ph && !cur.example) setTip('「'+w+'」没查到音标和例句，可只写入中文释义');
+      else setTip('');
+      render(); afterPick();
+    });
+  }
+  /* 查询历史栈：从近反义词跳到新词时把当前资料压栈；返回时出栈还原，支持连续多级返回 */
+  function pushHist(){
+    if(!cur || !cur.word) return;
+    lkHist.push({word:cur.word, ph:cur.ph||'', audio:cur.audio||'', defs:(cur.defs||[]).slice(),
+                 example:cur.example||'', exs:(cur.exs||[]).slice(), syns:(cur.syns||[]).slice(), ants:(cur.ants||[]).slice(),
+                 defTr:cur.defTr||null, exTr:cur.exTr||''});
+    if(lkHist.length>30) lkHist.shift();
+  }
+  function popHist(){
+    var f=lkHist.pop();
+    if(!f || !f.word){ toast('没有可返回的词'); return false; }
+    cur.word=f.word; cur.ph=f.ph||''; cur.audio=f.audio||''; cur.defs=f.defs||[];
+    cur.example=f.example||''; cur.syns=f.syns||[]; cur.ants=f.ants||[];
+    cur.rel={syns:cur.syns, ants:cur.ants};
+    cur.defTr=f.defTr||null; cur.exTr=f.exTr||'';
+    return true;
+  }
+  function backWord(){
+    if(!cur || !lkHist.length){ toast('没有可返回的词'); return; }
+    if(!popHist()) return;
+    resetExPick(); resetDefPick();
+    setTip(''); render(); afterPick();
+  }
+  function backWordAll(){
+    if(!cur || !lkHist.length){ toast('没有可返回的词'); return; }
+    lkHist.length=0;
+    resetExPick(); resetDefPick();
+    setTip(''); render(); afterPick();
+  }
+  function pickRel(w){
+    if(!cur || !w) return;
+    pushHist();
+    resetExPick(); resetDefPick();
+    cur.word=w; cur.cands=[];
+    var key=w.toLowerCase(), c=cache[key]&&cache[key].d;
+    if(c){
+      cur.ph=c.ph||''; cur.audio=c.audio||''; cur.defs=c.defs||[]; cur.example=c.example||''; cur.exs=c.exs||[]; cur.syns=c.syns||[]; cur.ants=c.ants||[];
+      if(cur.defTr) cur.defTr={}; cur.exTr='';
+      render(); afterPick();
+      return;
+    }
+    cur.ph=''; cur.audio=''; cur.defs=[]; cur.example=''; cur.exs=[]; cur.syns=[]; cur.ants=[]; cur.defTr=null; cur.exTr=''; cur.exTrMap=null;
+    setTip('正在查询「'+w+'」…'); render();
+    lookupDefs(w, function(d){
+      if(d){
+        cur.ph=d.ph; cur.audio=d.audio; cur.defs=d.defs; cur.example=d.example;
+        cur.syns=d.syns||[]; cur.ants=d.ants||[];
+        cache[key]={t:Date.now(),d:d}; saveCache();
+      }
+      setTip((!cur.ph && !cur.example) ? '「'+w+'」没查到音标和例句' : '');
+      render(); afterPick();
+    });
+  }
+  function afterPick(){
+    var need=0;
+    if(opt.trDef && cur.defs && cur.defs.length){
+      need++; cur.defTr={};
+      translateDefs(cur.defs, function(out){ cur.defTr=out; need--; if(need<=0) render(); });
+    }
+    if(opt.trEx && cur.example){
+      need++;
+      translate(cur.example,'en','zh-CN', function(t){ cur.exTr=t||''; need--; if(need<=0) render(); });
+    }
+    if(opt.trEx && (cur.exs||[]).length){
+      cur.exTrMap={};
+      exList().forEach(function(o,i){
+        var _k=exKey(o,i);
+        need++;
+        translate(o.t,'en','zh-CN', function(t){
+          cur.exTrMap[_k]=t||'';
+          if(o.p==='' && i===0) cur.exTr=t||'';
+          need--; if(need<=0) render();
+        });
+      });
+    }
   }
 
   function doQuery(){
     var q=($('lkInput').value||'').trim();
     if(!q){ setTip('请先输入要查的词'); return; }
     setTip('查询中…');
-    cur={word:q, ph:'', audio:'', defs:[], example:'', cn:'', defTr:null, exTr:''};
+    lkHist.length=0;
+    resetExPick(); resetDefPick();
+    cur={word:q, ph:'', audio:'', defs:[], example:'', syns:[], ants:[], cn:'', defTr:null, exTr:''};
     render();
     var key=q.toLowerCase(), done=0;
     function fin(){ done++; if(done>=2) finish(); }
     if(cache[key] && cache[key].d){
       var c=cache[key].d;
-      cur.ph=c.ph||''; cur.audio=c.audio||''; cur.defs=c.defs||[]; cur.example=c.example||'';
+      cur.ph=c.ph||''; cur.audio=c.audio||''; cur.defs=c.defs||[]; cur.example=c.example||''; cur.exs=c.exs||[]; cur.syns=c.syns||[]; cur.ants=c.ants||[];
       fin();
     } else {
       lookupDefs(q, function(d){
-        if(d){ cur.ph=d.ph; cur.audio=d.audio; cur.defs=d.defs; cur.example=d.example; cache[key]={t:Date.now(),d:d}; saveCache(); }
+        if(d){ cur.ph=d.ph; cur.audio=d.audio; cur.defs=d.defs; cur.example=d.example; cur.exs=d.exs||[]; cur.syns=d.syns||[]; cur.ants=d.ants||[]; cache[key]={t:Date.now(),d:d}; saveCache(); }
         fin();
       });
     }
@@ -7519,11 +8044,11 @@ idbGetRaw().then(function(str){
 
     function finish(){
       if(isCn(q) && cur.cn && !cur.ph){
-        var w0=cur.cn.split(/[\s,，;；。.!?！？:：]/)[0]||cur.cn;
-        lookupDefs(w0, function(d){
-          if(d){ cur.ph=d.ph; cur.audio=d.audio; cur.example=d.example; if(!cur.defs.length) cur.defs=d.defs; }
-          after();
-        });
+        cur.cands=pickCands(cur.cn);
+        if(cur.cands.length){
+          setTip('请点选上面的一个英文单词，再查看音标和例句');
+        }
+        after();
       } else after();
     }
     function after(){
@@ -7548,10 +8073,12 @@ idbGetRaw().then(function(str){
     Array.prototype.forEach.call(document.querySelectorAll('#lkPick input[type=checkbox]'), function(cb){
       if(cb.checked) picked[cb.getAttribute('data-k')]=true;
     });
+    picked.enmean=true; picked.example=true;   // 两项已锁定开启（勾选项不再渲染）
     try{
       var _o={};
       try{ _o=JSON.parse(localStorage.getItem('lk_pick_v1')||'{}')||{}; }catch(e){}
-      ['phonetic','meaning','enmean','example'].forEach(function(k){ _o[k]=picked[k]===true; });
+      ['phonetic','meaning'].forEach(function(k){ _o[k]=picked[k]===true; });
+      ['enmean','example'].forEach(function(k){ if(picked[k]===true) _o[k]=true; });
       localStorage.setItem('lk_pick_v1', JSON.stringify(_o));
     }catch(e){}
     if(!Object.keys(picked).length){ toast('请先勾选要添加的内容'); return false; }
@@ -7561,17 +8088,29 @@ idbGetRaw().then(function(str){
     try{
       try{ if(typeof openModal==='function') openModal('modalAddWord'); }catch(e){}
       if(picked.phonetic && els.wordPhonetic) els.wordPhonetic.value=cur.ph||'';
-      if(picked.example && els.wordExamples && cur.example){
-        var ex = (opt.trEx && cur.exTr) ? (cur.example+'\n'+cur.exTr) : cur.example;
-        els.wordExamples.value = els.wordExamples.value ? (els.wordExamples.value.replace(/\s+$/,'')+'\n'+ex) : ex;
+      if(picked.example && els.wordExamples){
+        var _add=[];
+        var _map={}; exList().forEach(function(o,i){ _map[exKey(o,i)]=o; });
+        exSelected().forEach(function(k){
+          var _o=_map[k], _t=_o?_o.t:'';
+          if(!_t){ var _p=k.split('|')[0]||''; if(_p==='d') return; }   // 首句已删除，不再回退
+          if(!_t) return;
+          var _tr=(_o&&_o.tr!==undefined&&_o.tr!=='')?_o.tr:((cur.exTrMap&&cur.exTrMap[k]!==undefined)?cur.exTrMap[k]:'');
+          if(!_tr && k.split('|')[0]==='d' && cur.exTr) _tr=cur.exTr;
+          _add.push((opt.trEx&&_tr)?(_t+' '+_tr):_t);   // 英文与译文同一行（不换行）
+        });
+        if(_add.length){
+          var _txt=_add.join('\n');
+          els.wordExamples.value = els.wordExamples.value ? (els.wordExamples.value.replace(/\s+$/,'')+'\n'+_txt) : _txt;
+        }
       }
       if(picked.enmean && els.wordNotes){
-        var lines=[];
-        if(cur.defs && cur.defs.length){
-          lines.push('【英文释义】');
+        var lines=[], _dsel=defSelected();
+        if(cur.defs && cur.defs.length && _dsel.length){
           cur.defs.forEach(function(d,i){
-            lines.push('· '+d);
-            if(opt.trDef && cur.defTr && cur.defTr[i]) lines.push('  → '+cur.defTr[i]);
+            if(_dsel.indexOf('d'+i)<0) return;
+            var _t=(opt.trDef && cur.defTr && cur.defTr[i]) ? cur.defTr[i] : '';
+            lines.push('· '+d+(_t ? ' → '+_t : ''));   // 英文与译文同一行（不换行）
           });
         }
         if(lines.length){
@@ -7632,6 +8171,8 @@ idbGetRaw().then(function(str){
     });
     if($('lkAdd')) $('lkAdd').addEventListener('click', fillForm);
     if($('lkClear')) $('lkClear').addEventListener('click', function(){
+    try{ resetExPick(); }catch(e){}
+
       cache={}; saveCache(); recent=[]; saveRecent(); trCache={}; saveTr();
       if($('lkInput')) $('lkInput').value='';
       cur=null; render(); setTip('查词缓存、查词记录与释义译文已清空');
