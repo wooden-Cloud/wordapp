@@ -133,6 +133,15 @@ body {
 .suggest-item .si-left { display:flex; align-items:center; gap:8px; min-width:0; flex:1; }
 .suggest-item .si-en { font-weight:600; font-size:15px; color:var(--dark); }
 .suggest-item .si-ph { font-size:12px; color:#999; margin-left:6px; }
+/* 短语搜索命中：短语行 + 所属单词小字 */
+.suggest-item .si-phrase { display:flex; align-items:center; gap:6px; min-width:0; flex:1; }
+.suggest-item .si-phrase .ph-badge {
+flex:0 0 auto; font-size:10px; color:var(--primary); background:#e8ecff;
+padding:0 5px; border-radius:7px; line-height:1.5;
+}
+.suggest-item .si-phrase .ph-txt { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.suggest-item .si-word { flex:0 0 auto; font-size:11px; color:#999; margin-left:6px; }
+.phrase-hit { outline:2px solid var(--primary); background:#eef2ff !important; border-radius:10px; }
 .suggest-item .si-cn { font-size:13px; color:var(--gray); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:55%; text-align:right; }
 .suggest-item .si-tag {
   font-size:11px; background:#e8ecff; color:var(--primary); padding:1px 7px; border-radius:8px; flex-shrink:0;
@@ -318,6 +327,42 @@ body.theme-dark .pick-search{ background:#2d3436; color:#dfe6e9; border-color:#6
 .word-detail-infl-line { font-size:13px; color:var(--gray); padding:2px 0; line-height:1.7; }
 .word-detail-infl { margin-top:4px; }
 .word-phrase { font-size:13px; color:#555; margin:3px 0 3px 16px; }
+/* 短语标签：编辑页录入区 + 资料浮层展示 */
+.phrase-list { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:6px; }
+.phrase-item {
+display:inline-flex; align-items:center; gap:5px; max-width:100%;
+padding:3px 8px; border-radius:12px; border:1px solid var(--border);
+background:var(--light-gray); font-size:13px; line-height:1.5;
+}
+.phrase-item .ph-tag {
+flex:0 0 auto; font-size:11px; font-weight:600; color:var(--primary);
+background:#e8ecff; padding:0 5px; border-radius:8px;
+}
+.phrase-item .ph-text { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.phrase-item .ph-del {
+flex:0 0 auto; border:none; background:transparent; color:var(--danger);
+cursor:pointer; font-size:13px; line-height:1; padding:0 2px;
+}
+.phrase-input-row { display:flex; flex-direction:row; flex-wrap:nowrap; gap:6px; align-items:center; width:100%; box-sizing:border-box; }
+.phrase-input-row input { flex:1 1 auto; min-width:0; box-sizing:border-box; height:32px; }
+.phrase-input-row .btn { flex:0 0 auto; white-space:nowrap; height:32px; display:inline-flex; align-items:center; justify-content:center; }
+.phrase-edit-hint { display:none; font-size:12px; color:var(--primary); margin-bottom:6px; }
+.phrase-edit-hint.show { display:block; }
+.phrase-item.editing { border-color:var(--primary); background:#eef2ff; }
+body.theme-dark .phrase-item.editing { background:#3d4570; }
+.phrase-item .ph-edit {
+flex:0 0 auto; border:none; background:transparent; color:var(--primary);
+cursor:pointer; font-size:13px; line-height:1; padding:0 2px;
+}
+.phrase-pos-select {
+flex:0 0 62px; width:62px; max-width:62px; min-width:0; height:32px;
+padding:0 2px; font-size:13px; line-height:normal; vertical-align:middle;
+border:1px solid var(--border); border-radius:8px; background:#fff; outline:none;
+box-sizing:border-box; -webkit-appearance:none; appearance:none;
+}
+body.theme-dark .phrase-pos-select { background:#2d3436; color:#dfe6e9; border-color:#636e72; }
+body.theme-dark .phrase-item { background:#2d3436; }
+body.theme-dark .phrase-item .ph-tag { background:#3d4570; color:#a29bfe; }
 .word-example { font-size:13px; color:#555; margin:3px 0 3px 16px; font-style:italic; }
 .word-extra-tags { margin-top:8px; }
 .word-actions { display:flex; gap:8px; margin-top:10px; }
@@ -1357,6 +1402,35 @@ body.theme-dark .settings-switch .settings-slider{ background:#555; }
 /* 面板标题在滚动时吸顶，始终可见 */
 .theme-panel-title { position:sticky; top:0; z-index:2; background:#fff; padding:2px 0 8px; border-bottom:1px solid var(--border); margin-bottom:10px; }
 .word-detail-studying{ display:inline-block; margin-left:6px; font-size:11px; padding:2px 8px; border-radius:10px; background:#e8f4fd; color:var(--primary); border:1px solid rgba(67,97,238,0.3); vertical-align:middle; }
+
+/* ===== 短语点击检索：弹窗 ===== */
+.phrase-lookup-mask{ position:fixed; inset:0; z-index:1200; display:none; align-items:center; justify-content:center; padding:16px; box-sizing:border-box; background:rgba(0,0,0,.45); }
+.phrase-lookup-mask.show{ display:flex !important; }
+.phrase-lookup-box{ position:relative; width:100%; max-width:420px; max-height:76vh; overflow:hidden; display:flex; flex-direction:column; background:#fff; border-radius:16px; padding:14px 14px 10px; box-sizing:border-box; box-shadow:0 12px 40px rgba(0,0,0,.25); }
+.phrase-lookup-close{ position:absolute; top:8px; right:8px; width:30px; height:30px; line-height:1; border:none; border-radius:50%; background:transparent; color:var(--gray); font-size:19px; cursor:pointer; display:flex; align-items:center; justify-content:center; }
+.phrase-lookup-close:active{ background:#eef2ff; transform:scale(.9); }
+.phrase-lookup-title{ font-size:16px; font-weight:700; padding-right:34px; word-break:break-word; }
+.phrase-lookup-sub{ font-size:12px; color:var(--gray); margin:4px 0 8px; line-height:1.5; }
+.phrase-lookup-list{ flex:1 1 auto; min-height:0; overflow-y:auto; -webkit-overflow-scrolling:touch; overscroll-behavior-y:contain; }
+.phrase-lookup-group{ font-size:11px; color:#999; padding:6px 2px 2px; letter-spacing:1px; }
+.phrase-lookup-item{ display:flex; align-items:center; justify-content:space-between; gap:8px; padding:9px 8px; border-radius:10px; cursor:pointer; }
+.phrase-lookup-item:active,.phrase-lookup-item.active{ background:#eef2ff; }
+.phrase-lookup-item .pl-en{ font-weight:600; font-size:15px; }
+.phrase-lookup-item .pl-ph{ font-size:12px; color:#999; margin-left:6px; }
+.phrase-lookup-item .pl-cn{ font-size:12px; color:var(--gray); max-width:50%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; text-align:right; }
+.phrase-lookup-item .pl-miss{ font-size:12px; color:var(--primary); }
+.phrase-lookup-empty{ padding:14px; text-align:center; color:var(--gray); font-size:13px; }
+#phraseLookupInput{ margin-top:8px; }
+body.theme-dark .phrase-lookup-box{ background:#353b48; }
+body.theme-dark .phrase-lookup-item:active,body.theme-dark .phrase-lookup-item.active{ background:#3d4570; }
+body.theme-dark .phrase-lookup-item .pl-en{ color:#dfe6e9; }
+body.theme-dark .phrase-lookup-close{ color:#b2bec3; }
+
+.phrase-card .word-phrase{ font-size:15px; margin:0 0 4px; }
+.phrase-clickable{ cursor:pointer; }
+.phrase-clickable:active{ opacity:.6; }
+.phrase-card .phrase-from{ font-size:12px; color:var(--gray); margin-bottom:4px; }
+.phrase-card .word-phrase .pos{ color:var(--primary); margin-right:2px; }
 </style>
 </head>
 <body>
@@ -1376,6 +1450,32 @@ body.theme-dark .settings-switch .settings-slider{ background:#555; }
 </div>
 
 <!-- 主页 -->
+<!-- 短语页：排版与单词页一致，分组按短语属性 -->
+<div class="page" id="page-phrases">
+  <div class="container">
+    <div class="search-bar" style="position:sticky;top:0;z-index:50;background:var(--light-gray);padding-top:8px;">
+      <div class="search-input-wrap" style="position:relative;">
+        <span>🔍</span>
+        <input type="text" id="phrasesSearchInput" placeholder="搜索短语/释义..." oninput="doPhrasesSearch()" onkeydown="if(event.key==='Enter')doPhrasesSearch();" />
+        <button onclick="clearPhrasesSearch()" style="border:none;background:none;font-size:15px;cursor:pointer;color:var(--gray);">✕</button>
+        <div class="search-suggest" id="phrasesSearchSuggest"></div>
+        <div class="search-live-hint" id="phrasesSearchLiveHint"></div>
+      </div>
+      <div class="search-type-tabs" id="phrasesSearchTabs">
+        <span class="search-tab active" data-type="en" onclick="setPhrasesSearchType('en',this)">英文</span>
+        <span class="search-tab" data-type="cn" onclick="setPhrasesSearchType('cn',this)">中文</span>
+      </div>
+    </div>
+    <div class="words-group-filter" id="phrasesGroupFilter"></div>
+    <div class="words-toolbar" id="phrasesToolbar">
+      <div class="order-toggle">
+        <button id="phraseOrderAscBtn" class="order-btn active" title="按短语 A→Z 排序">A→Z</button>
+        <button id="phraseOrderShuffleBtn" class="order-btn" title="随机打乱">🔀</button>
+      </div>
+    </div>
+    <div id="phrasesList"></div>
+  </div>
+</div>
 <div class="page active" id="page-home">
   <div class="container">
     <!-- 搜索 -->
@@ -1692,6 +1792,9 @@ body.theme-dark .settings-switch .settings-slider{ background:#555; }
   <button data-page="words" onclick="switchPage('words',this)">
     <span class="nav-icon">📝</span>单词
   </button>
+  <button data-page="phrases" onclick="switchPage('phrases',this)">
+    <span class="nav-icon">🔤</span>短语
+  </button>
   <button data-page="study" onclick="switchPage('study',this)">
     <span class="nav-icon">🧠</span>背诵
   </button>
@@ -1906,10 +2009,25 @@ body.theme-dark .settings-switch .settings-slider{ background:#555; }
     <!-- 词性列表 -->
     <div id="posList"></div>
     <button class="btn btn-outline btn-block" onclick="addPosBlock()" style="margin-bottom:14px;">+ 添加词性</button>
-    <!-- 短语 -->
+    <!-- 短语：标签式录入，可带 n/v/adj/adv/prep 属性 -->
     <div class="form-group">
-      <label>短语（可选，一行一个）</label>
-      <textarea id="wordPhrases" placeholder="be fond of&#10;take care of" oninput="onFormChange()"></textarea>
+      <label>短语（可选，一条一个，可带词性）</label>
+      <div id="phraseList" class="phrase-list"></div>
+      <div id="phraseEditHint" class="phrase-edit-hint">正在编辑短语，点「💾 保存修改」确认，或点「取消」</div>
+      <div class="phrase-input-row">
+        <select id="phrasePosInput" class="phrase-pos-select" aria-label="短语词性">
+          <option value="">—</option>
+          <option value="n">n</option>
+          <option value="v">v</option>
+          <option value="adj">adj</option>
+          <option value="adv">adv</option>
+          <option value="prep">prep</option>
+        </select>
+        <input type="text" id="phraseTextInput" placeholder="如 take care of，回车添加" onkeydown="if(event.key==='Enter'){event.preventDefault();addPhraseItem();}">
+        <button type="button" class="btn btn-outline btn-sm" id="phraseAddBtn" onclick="addPhraseItem()">➕ 添加</button>
+        <button type="button" class="btn btn-sm" id="phraseCancelBtn" style="display:none;" onclick="cancelPhraseEdit()">取消</button>
+      </div>
+      <textarea id="wordPhrases" style="display:none;" oninput="onFormChange()"></textarea>
     </div>
     <!-- 例句 -->
     <div class="form-group">
@@ -2262,6 +2380,106 @@ let DB = {
                         // studyCount：等级净得分（记住 +1 / 忘记 −1，最低 0），不再是累计次数
 };
 // 兼容层：一个单词可同时属于多个分组，用 groupIds:[] 记录；旧数据只有单值 groupId
+// ===== 短语标签（编辑页）=====
+let phraseDraft = [];
+let phraseEditIndex = -1;
+function renderPhraseList(){
+  const box = document.getElementById('phraseList');
+  if(!box) return;
+  box.innerHTML = phraseDraft.map((p,i)=>
+    `<span class="phrase-item${i===phraseEditIndex?' editing':''}" data-i="${i}">
+      ${p.pos?`<span class="ph-tag">${escapeHtml(p.pos)}.</span>`:''}
+      <span class="ph-text">${escapeHtml(p.text)}</span>
+      <button type="button" class="ph-edit" data-i="${i}" title="编辑">✎</button>
+      <button type="button" class="ph-del" data-i="${i}" title="删除">✕</button>
+    </span>`).join('');
+  // 直接绑定：不依赖 onclick 属性与事件委托，避免按钮点了没反应
+  box.querySelectorAll('.ph-edit').forEach(b=>{
+    b.onclick = function(){ editPhraseItem(parseInt(b.getAttribute('data-i'),10)); };
+  });
+  box.querySelectorAll('.ph-del').forEach(b=>{
+    b.onclick = function(){ removePhraseItem(parseInt(b.getAttribute('data-i'),10)); };
+  });
+  syncPhraseHidden();
+  updatePhraseEditUI();
+}
+function updatePhraseEditUI(){
+  const editing = phraseEditIndex >= 0 && phraseEditIndex < phraseDraft.length;
+  const hint = document.getElementById('phraseEditHint');
+  const addBtn = document.getElementById('phraseAddBtn');
+  const cancelBtn = document.getElementById('phraseCancelBtn');
+  if(hint) hint.classList.toggle('show', editing);
+  if(addBtn) addBtn.textContent = editing ? '💾 保存修改' : '➕ 添加';
+  if(cancelBtn) cancelBtn.style.display = editing ? '' : 'none';
+}
+function editPhraseItem(i){
+  const p = phraseDraft[i];
+  if(!p) return;
+  phraseEditIndex = i;
+  const t = document.getElementById('phraseTextInput');
+  const s = document.getElementById('phrasePosInput');
+  if(t){ t.value = p.text || ''; }
+  if(s){ s.value = (p.pos && PHRASE_POS_OPTIONS.indexOf(p.pos) >= 0) ? p.pos : ''; }
+  renderPhraseList();
+  if(t) t.focus();
+}
+function cancelPhraseEdit(){
+  phraseEditIndex = -1;
+  const t = document.getElementById('phraseTextInput');
+  if(t) t.value = '';
+  renderPhraseList();
+}
+function syncPhraseHidden(){
+  const ta = document.getElementById('wordPhrases');
+  if(ta) ta.value = phraseDraft.map(p=>(p.pos?p.pos+'. ':'')+p.text).join('\n');
+  if(typeof onFormChange === 'function') onFormChange();
+}
+function addPhraseItem(){
+  const t = document.getElementById('phraseTextInput');
+  const s = document.getElementById('phrasePosInput');
+  if(!t) return;
+  const text = t.value.trim();
+  if(!text){ showToast('请先输入短语内容'); return; }
+  const pos = s ? s.value.trim() : '';
+  const editing = phraseEditIndex >= 0 && phraseEditIndex < phraseDraft.length;
+  if(phraseDraft.some((p,idx)=>(!editing || idx!==phraseEditIndex) && phraseKey(p)===phraseKey({pos,text}))){
+    showToast('该短语已存在'); return;
+  }
+  if(editing){ phraseDraft[phraseEditIndex] = {pos, text}; phraseEditIndex = -1; }
+  else { phraseDraft.push({pos, text}); }
+  t.value = '';
+  renderPhraseList();
+  t.focus();
+}
+function removePhraseItem(i){
+  if(i<0 || i>=phraseDraft.length) return;
+  phraseDraft.splice(i,1);
+  if(phraseEditIndex === i) phraseEditIndex = -1;
+  else if(phraseEditIndex > i) phraseEditIndex--;
+  renderPhraseList();
+}
+
+// ===== 短语结构：{pos, text}；兼容旧的字符串格式，读取时自动升级 =====
+const PHRASE_POS_OPTIONS = ['n','v','adj','adv','prep'];
+function normalizePhrase(p){
+  if(p && typeof p === 'object'){
+    const t = String(p.text != null ? p.text : '').trim();
+    if(!t) return null;
+    return { pos: String(p.pos||'').trim(), text: t };
+  }
+  const s = String(p||'').trim();
+  if(!s) return null;
+  const m = s.match(/^\s*(n\.|v\.|adj\.|adv\.|prep\.)\s*[·:：\-\s]\s*(.+)$/i);
+  if(m) return { pos: m[1].replace('.','').toLowerCase(), text: m[2].trim() };
+  return { pos: '', text: s };
+}
+function normalizePhrases(arr){
+  if(!Array.isArray(arr)) return [];
+  return arr.map(normalizePhrase).filter(Boolean);
+}
+function phraseKey(p){ return ((p && p.pos) || '').toLowerCase() + '|' + ((p && p.text) || '').trim().toLowerCase(); }
+function phrasePosLabel(p){ return (p && p.pos) ? (p.pos + '.') : ''; }
+
 function migrateData() {
   DB.words.forEach(w=>{
     // 旧数据兼容：没有 groupIds 字段时，才用旧的 groupId 字段初始化
@@ -2325,6 +2543,8 @@ function loadDB() {
     DB.words = DB.words || [];
     // 兼容旧数据：给单词补上各模式的忘记账本（净忘次数）
     DB.words.forEach(w => { if(!w.fc) w.fc={cn2en:0, en2cn:0}; if(typeof w.fc.cn2en!=='number') w.fc.cn2en=0; if(typeof w.fc.en2cn!=='number') w.fc.en2cn=0; });
+    // 兼容旧数据：短语由字符串升级为 {pos, text}
+    DB.words.forEach(w => { w.phrases = normalizePhrases(w.phrases); });
     migrateData();
   } catch(e) { console.error('Load DB error', e); }
   // 读取开关偏好
@@ -2832,7 +3052,154 @@ function saveDB() {
 // 页面隐藏/关闭时把未落盘的改动立刻写掉，防止丢数据
 if (typeof window !== 'undefined' && window.addEventListener) {
   window.addEventListener('pagehide', saveDBNow);
-  window.addEventListener('beforeunload', saveDBNow);
+  
+// ========== 短语页（独立页面，仅新增，不改单词页逻辑） ==========
+const PHRASE_GROUPS = [
+  {key:'', name:'无分组', icon:'📄'},
+  {key:'n', name:'名词短语', icon:'📦'},
+  {key:'v', name:'动词短语', icon:'🏃'},
+  {key:'adj', name:'形容词短语', icon:'🎨'},
+  {key:'adv', name:'副词短语', icon:'⏱️'},
+  {key:'prep', name:'介词短语', icon:'📍'}
+];
+function phraseGroupMeta(pos){
+  const g = PHRASE_GROUPS.find(x=>x.key===pos);
+  return g || {key:pos||'', name:'其他短语', icon:'🔖'};
+}
+const PHRASE_PAGE_SIZE = 50;
+let _phrasePage = 1, _phraseRows = [], phrasesGroupFilter = null, _phraseSearchType = 'en';
+
+function getAllPhraseRows(){
+  const rows = [];
+  (DB.words||[]).forEach(w=>{
+    normalizePhrases(w.phrases).forEach(p=>{
+      if(p && String(p.text||'').trim()) rows.push({w:w, phrase:p, pos:(p.pos||'')});
+    });
+  });
+  return rows;
+}
+function phrasePageCount(){ return Math.max(1, Math.ceil((_phraseRows.length||0)/PHRASE_PAGE_SIZE)); }
+function gotoPhrasePage(p){ _phrasePage = p; renderPhrases();
+  const box = document.getElementById('phrasesList'); if(box) box.scrollIntoView({block:'start'}); }
+
+function renderPhrasesGroupFilter(){
+  const box = document.getElementById('phrasesGroupFilter');
+  if(!box) return;
+  const rows0 = getAllPhraseRows();
+  const cnt = pos => rows0.filter(r=>(r.pos||'')===pos).length;
+  let html = '<span class="wgf-chip'+(phrasesGroupFilter===null?' active':'')+'" onclick="setPhrasesGroupFilter(null)">全部<span class="wgf-count">'+rows0.length+'</span></span>';
+  PHRASE_GROUPS.forEach(g=>{
+    html += '<span class="wgf-chip'+(phrasesGroupFilter===g.key?' active':'')+'" onclick="setPhrasesGroupFilter(\''+g.key+'\')">'+g.icon+' '+g.name+'<span class="wgf-count">'+cnt(g.key)+'</span></span>';
+  });
+  box.innerHTML = html;
+}
+function setPhrasesGroupFilter(pos){
+  phrasesGroupFilter = pos; _phrasePage = 1;
+  if(pos===null && window._phraseSearchResults) clearPhrasesSearch();
+  else renderPhrases();
+}
+function setPhrasesSearchType(type, el){
+  _phraseSearchType = type || 'en';
+  document.querySelectorAll('#phrasesSearchTabs .search-tab').forEach(t=>t.classList.toggle('active', t.dataset.type===_phraseSearchType));
+  doPhrasesSearch();
+}
+function doPhrasesSearch(){
+  const inp = document.getElementById('phrasesSearchInput');
+  const kw = (inp && inp.value || '').trim();
+  const sug = document.getElementById('phrasesSearchSuggest');
+  if(!sug) return;
+  if(!kw){ clearPhrasesSearch(); return; }
+  const rows = getAllPhraseRows().filter(r=>{
+    const w = r.w, p = r.phrase;
+    if(_phraseSearchType==='en'){
+      return String(p.text||'').toLowerCase().includes(kw.toLowerCase()) || String(w.en||'').toLowerCase().includes(kw.toLowerCase());
+    }
+    const cn = (w.poses||[]).map(x=>x.meaning||'').join(' ') + ' ' + (w.cn||'') + ' ' + String(p.text||'');
+    return cn.includes(kw);
+  });
+  window._phraseSearchResults = rows;
+  _phrasePage = 1;
+  sug.innerHTML = rows.slice(0,20).map(r=>phraseHitHtml(r, kw, 'phrasesSearchInput')).join('') || '<div class="suggest-empty">没有匹配的短语</div>';
+  sug.classList.add('show');
+  const hint = document.getElementById('phrasesSearchLiveHint');
+  if(hint) hint.textContent = '共 '+rows.length+' 条短语命中，下方查看全部';
+  renderPhrases();
+}
+function clearPhrasesSearch(){
+  window._phraseSearchResults = null;
+  const sug = document.getElementById('phrasesSearchSuggest'); if(sug){ sug.innerHTML=''; sug.classList.remove('show'); }
+  const hint = document.getElementById('phrasesSearchLiveHint'); if(hint) hint.textContent='';
+  const inp = document.getElementById('phrasesSearchInput'); if(inp) inp.value='';
+  _phrasePage = 1; renderPhrases();
+}
+function renderPhrases(){
+  const box = document.getElementById('phrasesList');
+  if(!box) return;
+  renderPhrasesGroupFilter();
+  let rows = window._phraseSearchResults ? window._phraseSearchResults.slice() : getAllPhraseRows();
+  if(!window._phraseSearchResults && phrasesGroupFilter!==null) rows = rows.filter(r=>(r.pos||'')===phrasesGroupFilter);
+  const order = localStorage.getItem('phrasePageOrder') || 'asc';
+  if(order === 'shuffle') rows = rows.slice().sort(()=>Math.random()-0.5);
+  else rows = rows.slice().sort((a,b)=>{
+    const c = String(a.phrase.text||'').localeCompare(String(b.phrase.text||''),'zh-Hans-CN-u-co-dict');
+    return c !== 0 ? c : String(a.w.en||'').localeCompare(String(b.w.en||''));
+  });
+  _phraseRows = rows;
+  const pc = phrasePageCount();
+  if(_phrasePage > pc) _phrasePage = pc;
+  if(_phrasePage < 1) _phrasePage = 1;
+  const total = rows.length, start = (_phrasePage-1)*PHRASE_PAGE_SIZE;
+  const page = rows.slice(start, start+PHRASE_PAGE_SIZE);
+  document.getElementById('pageTitle').textContent = window._phraseSearchResults
+    ? ('短语搜索结果（'+total+'）')
+    : (phrasesGroupFilter!==null ? (phraseGroupMeta(phrasesGroupFilter).icon+' '+phraseGroupMeta(phrasesGroupFilter).name+'（'+total+'）') : ('全部短语（'+total+'）'));
+  if(total===0){ box.innerHTML = '<div class="empty-state"><div class="empty-icon">📭</div>暂无短语</div>'; return; }
+  const esc = s => String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  const cards = page.map(r=>{
+    const w = r.w, p = r.phrase;
+    const meta = phraseGroupMeta(r.pos);
+    const posLabel = phrasePosLabel(p);
+    return '<div class="word-card phrase-card" data-id="'+esc(w.id)+'" data-phrase="'+esc(p.text||'')+'">'
+      + '<div class="word-body">'
+      +   '<div class="word-phrase phrase-clickable">📌 '+(posLabel?'<b class="pos">'+esc(posLabel)+'</b> ':'')+esc(p.text||'')+'</div>'
+      +   '<div class="phrase-from">所属单词 <b>'+esc(w.en||'')+'</b>'+(w.phonetic?' <span class="word-phonetic">'+esc(w.phonetic)+'</span>':'')+'</div>'
+      +   ((w.poses||[]).length ? '<div class="word-meaning"><span class="pos">'+esc(w.poses[0].pos||'')+'</span> '+esc(w.poses[0].meaning||'')+'</div>' : '')
+      +   '<div class="word-extra-tags"><span class="tag tag-sm">'+meta.icon+' '+meta.name+'</span></div>'
+      + '</div></div>';
+  }).join('');
+  const pager = total>PHRASE_PAGE_SIZE ? (function(){
+    const cur = _phrasePage, pc2 = pc;
+    let s = '<div class="wpl-pager"><span class="wpl-info">共 '+total+' 条短语　第 '+cur+' / '+pc2+' 页</span>'
+      + '<button onclick="gotoPhrasePage('+(cur-1)+')"'+(cur<=1?' disabled':'')+'>上一页</button>'
+      + '<button onclick="gotoPhrasePage('+(cur+1)+')"'+(cur>=pc2?' disabled':'')+'>下一页</button></div>';
+    return s;
+  })() : '';
+  box.innerHTML = pager + cards;
+}
+function setPhraseOrder(order, btn){
+  localStorage.setItem('phrasePageOrder', order);
+  document.querySelectorAll('#phrasesToolbar .order-btn').forEach(b=>b.classList.remove('active'));
+  if(btn) btn.classList.add('active');
+  _phrasePage = 1;
+  renderPhrases();
+}
+document.addEventListener('DOMContentLoaded', function(){
+  var tb = document.getElementById('phrasesToolbar');
+  if(tb){
+    var btns = tb.querySelectorAll('.order-btn');
+    if(btns[0]) btns[0].onclick = function(){ setPhraseOrder('asc', this); };
+    if(btns[1]) btns[1].onclick = function(){ setPhraseOrder('shuffle', this); };
+  }
+  var pl = document.getElementById('phrasesList');
+  if(pl) pl.addEventListener('click', function(e){
+    var el = e.target.closest ? e.target.closest('.phrase-clickable') : null;
+    if(!el || !pl.contains(el)) return;
+    var card = el.closest('.phrase-card') || el;
+    if(typeof pickPhraseSuggest === 'function') pickPhraseSuggest(card.dataset.id, card.dataset.phrase||'', 'phrasesSearchSuggest', '');
+  });
+});
+
+window.addEventListener('beforeunload', saveDBNow);
   document.addEventListener('visibilitychange', function () {
     if (document.visibilityState === 'hidden') saveDBNow();
   });
@@ -3832,10 +4199,11 @@ function switchPage(page, btn) {
     const mb=document.getElementById('wordsMultiBar'); if(mb)mb.classList.remove('show');
     const me=document.getElementById('wordsMultiEnter'); if(me)me.style.display='block';
   }
-  document.getElementById('pageTitle').textContent = titles[page];
+  document.getElementById('pageTitle').textContent = (page==='phrases' ? '短语列表' : titles[page]);
   if(page==='home') renderHome();
   if(page==='history') renderHistory();
   if(page==='guide') renderGuide();
+  if(page==='phrases'){ renderPhrases(); }
   if(page==='words'){
     // 从首页标签/搜索建议等场景带筛选进入时，跳过重置
     if(!window._preserveFilterOnEnter){
@@ -4155,6 +4523,7 @@ function openModal(id) {
       document.getElementById('wordEn').value='';
       document.getElementById('wordPhonetic').value='';
       document.getElementById('wordPhrases').value='';
+      phraseEditIndex = -1;
       document.getElementById('wordExamples').value='';
       document.getElementById('wordNotes').value='';
       document.getElementById('posList').innerHTML='';
@@ -4173,7 +4542,9 @@ function restoreWordToForm(w){
   document.getElementById('wordGroup').value = getWordGroupIds(w)[0] || '';
   document.getElementById('wordEn').value = w.en;
   document.getElementById('wordPhonetic').value = w.phonetic||'';
-  document.getElementById('wordPhrases').value = (w.phrases||[]).join('\n');
+  phraseDraft = normalizePhrases(w.phrases);
+  phraseEditIndex = -1;
+  renderPhraseList();
   document.getElementById('wordExamples').value = (w.examples||[]).join('\n');
   document.getElementById('wordNotes').value = (w.notes||[]).map(n=>n.text).join('\n');
   document.getElementById('posList').innerHTML='';
@@ -4201,7 +4572,9 @@ function restoreDraftToForm(draft){
   document.getElementById('wordGroup').value = draft.groupId;
   document.getElementById('wordEn').value = draft.en;
   document.getElementById('wordPhonetic').value = draft.phonetic||'';
-  document.getElementById('wordPhrases').value = (draft.phrases||[]).join('\n');
+  phraseDraft = normalizePhrases(draft.phrases);
+  phraseEditIndex = -1;
+  renderPhraseList();
   document.getElementById('wordExamples').value = (draft.examples||[]).join('\n');
   document.getElementById('wordNotes').value = (draft.notes||[]).map(n=>String(n.text!=null?n.text:n)).join('\n');
   document.getElementById('posList').innerHTML='';
@@ -4256,7 +4629,7 @@ function collectDraftFromForm(mode){
   });
   const labels = [...document.querySelectorAll('.label-cb:checked')].map(cb=>cb.value);
   const affixes = [...document.querySelectorAll('.affix-cb:checked')].map(cb=>cb.value);
-  const phrases = document.getElementById('wordPhrases').value.split('\n').map(s=>s.trim()).filter(Boolean);
+  const phrases = normalizePhrases(phraseDraft);
   const examples = document.getElementById('wordExamples').value.split('\n').map(s=>s.trim()).filter(Boolean);
   const notes = document.getElementById('wordNotes').value.split('\n').map(s=>s.trim()).filter(Boolean);
   return {
@@ -4302,6 +4675,9 @@ function clearWordForm(){
   ['wordEn','wordPhonetic','wordPhrases','wordExamples','wordNotes'].forEach(function(id){
     var el = document.getElementById(id); if(el) el.value='';
   });
+  if(typeof phraseDraft !== 'undefined'){ phraseDraft = []; }
+  if(typeof phraseEditIndex !== 'undefined'){ phraseEditIndex = -1; }
+  if(typeof renderPhraseList === 'function'){ renderPhraseList(); }
   var posList = document.getElementById('posList');
   if(posList){ posList.innerHTML=''; }
   if(typeof addPosBlock==='function') addPosBlock();
@@ -5317,7 +5693,7 @@ function saveWord() {
   // 词缀
   const affixes = [...document.querySelectorAll('.affix-cb:checked')].map(cb=>cb.value);
   // 短语
-  const phrases = document.getElementById('wordPhrases').value.split('\n').map(s=>s.trim()).filter(Boolean);
+  const phrases = normalizePhrases(phraseDraft);
   // 例句
   const examples = document.getElementById('wordExamples').value.split('\n').map(s=>s.trim()).filter(Boolean);
   // 备注：从多行文本框收集，转为 {id, text, time} 数组（支持多条，时间倒序）
@@ -5380,6 +5756,18 @@ function appendDedupeArr(target, arr){
   if(!Array.isArray(arr) || arr.length === 0) return false;
   if(!Array.isArray(target)) return false;
   const list = target;
+  // 短语：{pos, text}，按「属性+文本」去重；其余：仍按字符串去重
+  if((list[0] && typeof list[0]==='object') || (arr[0] && typeof arr[0]==='object')){
+    const norm = normalizePhrases(list.concat(arr));
+    const seen = {}; const out = [];
+    norm.forEach(function(p){
+      const k = phraseKey(p);
+      if(k !== '|' && !seen[k]){ seen[k] = true; out.push(p); }
+    });
+    if(out.length === normalizePhrases(list).length) return false;
+    target.length = 0; out.forEach(function(p){ target.push(p); });
+    return true;
+  }
   const exist = list.map(x => String(x||'').trim().toLowerCase()).filter(Boolean);
   let added = false;
   arr.forEach(function(x){
@@ -5696,7 +6084,7 @@ function renderWordList(){
       return a?`<span class="tag tag-sm" style="background:#ffe8f6;border-color:#ffb3e0;">${escapeHtml(a.name)}</span>`:'';
     }).join('');
     const posHtml = (w.poses||[]).map(p=>`<div class="word-meaning"><span class="pos">${escapeHtml(p.pos)}</span> ${escapeHtml(p.meaning||'')}</div>`).join('');
-    const phraseHtml = (w.phrases||[]).map(ph=>`<div class="word-phrase">📌 ${escapeHtml(ph)}</div>`).join('');
+    const phraseHtml = normalizePhrases(w.phrases).map(ph=>`<div class="word-phrase">📌 ${phrasePosLabel(ph)?`<b class="pos">${escapeHtml(phrasePosLabel(ph))}</b> `:''}${escapeHtml(ph.text)}</div>`).join('');
     const exampleHtml = (w.examples||[]).map(ex=>`<div class="word-example">💬 ${escapeHtml(ex)}</div>`).join('');
     return `<div class="word-card ${selected?'sel':''}" data-id="${w.id}">
       <span class="word-checkbox-wrap"><input type="checkbox" class="word-checkbox" value="${w.id}" ${selected?'checked':''} onclick="event.stopPropagation();toggleWordSel('${w.id}',this.checked,this.closest('.word-card'))"></span>
@@ -6018,7 +6406,7 @@ function renderWordDetail(w){
       </div>${inflHtml}`;
     }).join('') || '<div class="muted">暂无释义</div>'}
   </div>
-  ${(w.phrases||[]).length?`<div class="word-detail-block"><div class="word-detail-label">📌 短语</div>${(w.phrases||[]).map(ph=>`<div class="word-detail-line">${escapeHtml(ph)}</div>`).join('')}</div>`:''}
+  ${normalizePhrases(w.phrases).length?`<div class="word-detail-block"><div class="word-detail-label">📌 短语</div><div class="phrase-list">${normalizePhrases(w.phrases).map(ph=>`<span class="phrase-item">${phrasePosLabel(ph)?`<span class="ph-tag">${escapeHtml(phrasePosLabel(ph))}</span>`:''}<span class="ph-text">${escapeHtml(ph.text)}</span></span>`).join('')}</div></div>`:''}
   ${(w.examples||[]).length?`<div class="word-detail-block"><div class="word-detail-label">💬 例句</div>${(w.examples||[]).map(ex=>`<div class="word-detail-line">${escapeHtml(ex)}</div>`).join('')}</div>`:''}
   ${(labelHtml||affixHtml)?`<div class="word-detail-block"><div class="word-detail-label">🏷️ 标签 / 词缀</div><div class="word-detail-tags">${labelHtml}${affixHtml}</div></div>`:''}
   ${renderWordNotesHtml(w)}
@@ -6133,14 +6521,18 @@ function doSearchCore(inputId, boxId, type){
   if(type==='en'){
     results = DB.words.map(w=>({w, score:simEn(w.en,kw)}))
       .filter(x=>x.score>0).sort((a,b)=>b.score-a.score).slice(0,30).map(x=>x.w);
-    showSuggest(results, '英文', kw, boxId, inputId);
+    const phHits = phraseHitsEn(kw, boxId==='wordsSearchSuggest' ? window._currentGroupId : null);
+    if(phHits.length) showSuggest(results, '英文', kw, boxId, inputId, phHits);
+    else showSuggest(results, '英文', kw, boxId, inputId);
   } else if(type==='cn'){
     results = DB.words.map(w=>{
       let maxScore=0, hit='';
       (w.poses||[]).forEach(p=>{ const s=simCn(p.meaning,kw); if(s>maxScore){maxScore=s; hit=p.meaning;} });
       return {w, score:maxScore, hit};
     }).filter(x=>x.score>0).sort((a,b)=>b.score-a.score).slice(0,30).map(x=>x.w);
-    showSuggest(results, '中文', kw, boxId, inputId);
+    const phHits = phraseHitsCn(kw, boxId==='wordsSearchSuggest' ? window._currentGroupId : null);
+    if(phHits.length) showSuggest(results, '中文', kw, boxId, inputId, phHits);
+    else showSuggest(results, '中文', kw, boxId, inputId);
   } else if(type==='tag'){
     showTagSuggest(kw, boxId, inputId);
   } else if(type==='affix'){
@@ -6171,6 +6563,55 @@ function simCn(a,b){
   if(hit>0) return 0.5 + hit/b.length*0.35;
   return similarity(a,b)*0.6;
 }
+// ===== 短语检索（英文搜短语文本 / 中文搜短语释义所在单词）=====
+// 英文：短语文本前缀(0.92) / 子串(0.82) 命中，去掉词性前缀后再匹配一次
+function phraseHitsEn(kw, groupId){
+  const k = normEn(kw); if(!k) return [];
+  const out = [];
+  DB.words.forEach(w=>{
+    if(groupId && !wordInGroup(w, groupId)) return;
+    normalizePhrases(w.phrases).forEach(p=>{
+      const t = String(p.text||'').trim(); if(!t) return;
+      const lt = t.toLowerCase();
+      let score = 0;
+      if(lt === k) score = 0.92;
+      else if(lt.startsWith(k)) score = 0.92;
+      else if(lt.includes(k)) score = 0.82;
+      else { const bare = lt.replace(/^(n\.|v\.|adj\.|adv\.|prep\.)\s*/i,'').trim(); if(bare && (bare===k || bare.startsWith(k))) score = 0.9; }
+      if(score>0) out.push({w, phrase:p, score});
+    });
+  });
+  out.sort((a,b)=>b.score-a.score || a.phrase.text.localeCompare(b.phrase.text));
+  return out.slice(0,12);
+}
+// 中文：短语文本本身含中文则直接匹配；否则用短语里的单词去查中文释义，命中即算
+function phraseHitsCn(kw, groupId){
+  const k = String(kw||'').trim(); if(!k) return [];
+  const out = [];
+  DB.words.forEach(w=>{
+    if(groupId && !wordInGroup(w, groupId)) return;
+    normalizePhrases(w.phrases).forEach(p=>{
+      const t = String(p.text||'').trim(); if(!t) return;
+      let score = 0;
+      if(/[\u4e00-\u9fa5]/.test(t) && t.includes(k)) score = 0.9;
+      else {
+        t.split(/\s+/).forEach(tok=>{
+          let base = tok.toLowerCase();
+          let gi = guessInflection(base, '');
+          if(gi && gi.base) base = gi.base;
+          if(/^(a|an|the|of|to|for|in|on|at|with|by|and|or)$/.test(base)) return;
+          DB.words.forEach(x=>{
+            if(normEn(x.en) !== base) return;
+            (x.poses||[]).forEach(pp=>{ const s = simCn(pp.meaning, k); if(s>score) score = Math.min(s, 0.85); });
+          });
+        });
+      }
+      if(score>0) out.push({w, phrase:p, score});
+    });
+  });
+  out.sort((a,b)=>b.score-a.score || a.phrase.text.localeCompare(b.phrase.text));
+  return out.slice(0,12);
+}
 // 关键词高亮
 function hl(text, kw){
   text = escapeHtml(text);
@@ -6178,9 +6619,9 @@ function hl(text, kw){
   const safe = kw.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
   return text.replace(new RegExp('('+safe+')','gi'), '<span class="kw-hl">$1</span>');
 }
-function showSuggest(results, typeName, kw, boxId, inputId){
+function showSuggest(results, typeName, kw, boxId, inputId, phraseHits){
   const box = document.getElementById(boxId);
-  if(results.length===0){
+  if(results.length===0 && !(phraseHits && phraseHits.length)){
     box.className='search-suggest show';
     box.innerHTML = `<div class="suggest-empty">没有找到匹配的${typeName}单词</div>`;
     return;
@@ -6188,6 +6629,16 @@ function showSuggest(results, typeName, kw, boxId, inputId){
   const exact = results.filter(w=>w.en.toLowerCase()===kw.toLowerCase() ||
     (w.poses||[]).some(p=>p.meaning===kw)).slice(0,3);
   let html = '';
+  if(phraseHits && phraseHits.length){
+    html += `<div class="suggest-section"><div class="suggest-section-title">📌 短语（${phraseHits.length}）</div>` +
+      phraseHits.map(x=>phraseHitHtml(x, kw, inputId)).join('') + `</div>`;
+  }
+  if(results.length===0){
+    box.className='search-suggest show';
+    box.innerHTML = html || `<div class="suggest-empty">没有找到匹配的${typeName}单词</div>`;
+    if(inputId==='searchInput') window._searchResults = results;
+    return;
+  }
   if(exact.length){
     html += `<div class="suggest-section"><div class="suggest-section-title">精确匹配</div>` +
       exact.map(w=>suggestItemHtml(w,kw)).join('') + `</div>`;
@@ -6201,6 +6652,27 @@ function showSuggest(results, typeName, kw, boxId, inputId){
   box.className='search-suggest show';
   box.innerHTML = html;
   if(inputId==='searchInput') window._searchResults = results;
+}
+// 短语命中行：点一下打开所属单词资料，并高亮命中的短语
+function phraseHitHtml(x, kw, inputId){
+  const w = x.w, p = x.phrase;
+  const pos = phrasePosLabel(p) ? escapeHtml(phrasePosLabel(p)) : '';
+  const boxId = inputId==='wordsSearchInput' ? 'wordsSearchSuggest' : 'searchSuggest';
+  return `<div class="suggest-item" onclick="pickPhraseSuggest('${w.id}','${escapeHtmlAttr(p.text||'')}','${boxId}','${escapeHtmlAttr(kw||'')}')">
+    <div class="si-left si-phrase">
+      ${pos?`<span class="ph-badge">${pos}</span>`:''}
+      <span class="ph-txt">${hl(p.text||'', kw||'')}</span>
+    </div>
+    <span class="si-word">${hl(w.en||'', kw||'')}</span>
+  </div>`;
+}
+function pickPhraseSuggest(wordId, phraseText, boxId, kw){
+  const w = DB.words.find(x=>String(x.id)===String(wordId));
+  hideSuggest('searchSuggest'); hideSuggest('wordsSearchSuggest');
+  if(!w) return;
+  window._highlightPhrase = phraseText || '';
+  if(typeof openWordDetail === 'function') openWordDetail(w.id);
+  setTimeout(()=>{ window._highlightPhrase = ''; }, 4000);
 }
 function suggestItemHtml(w, kw){
   const cn = (w.poses||[]).map(p=>hl(p.meaning,kw||'')).join('；');
@@ -7052,7 +7524,7 @@ function renderStudyCard() {
     answerHtml = `<div style="font-size:24px;font-weight:700;display:flex;align-items:center;gap:8px;">${escapeHtml(w.en)}<button class="study-speak-btn" onclick="event.stopPropagation();speakWordEn('${escapeHtmlAttr(w.en)}',this)" title="朗读">🔊</button></div>
       ${w.phonetic?`<div style="color:var(--gray);font-size:16px;margin-top:4px;">${escapeHtml(w.phonetic)}</div>`:''}
       ${(w.poses||[]).map(p=>{const infl=p.inflection||{};let t='';if(p.pos==='n.')t=infl.plural?`复数: ${infl.plural}`:(infl.uncountable?'(不可数)':'');else if(p.pos==='v.'){const vtvi=[infl.transitive&&'vt. 及物',infl.intransitive&&'vi. 不及物'].filter(Boolean).join(' / ');t=[vtvi, infl.past&&`过去式:${infl.past}`,infl.pastParticiple&&`过去分词:${infl.pastParticiple}`].filter(Boolean).join(' | ');}else if(p.pos==='adj.'||p.pos==='adv.')t=[infl.comparative&&`比较级:${infl.comparative}`,infl.superlative&&`最高级:${infl.superlative}`].filter(Boolean).join(' | ');return t?`<div style="font-size:13px;color:var(--gray);margin-top:4px;">${t}</div>`:'';}).join('')}
-      ${(w.phrases||[]).map(ph=>`<div style="font-size:13px;color:#666;margin-top:6px;">📌 ${escapeHtml(ph)}</div>`).join('')}
+      ${normalizePhrases(w.phrases).map(ph=>`<div style="font-size:13px;color:#666;margin-top:6px;">📌 ${phrasePosLabel(ph)?`<b class="pos">${escapeHtml(phrasePosLabel(ph))}</b> `:''}${escapeHtml(ph.text)}</div>`).join('')}
       ${(w.examples||[]).map(ex=>`<div style="font-size:13px;color:#666;margin-top:4px;font-style:italic;">💬 ${escapeHtml(ex)}</div>`).join('')}`;
   } else {
     // 看英文想中文
@@ -7060,7 +7532,7 @@ function renderStudyCard() {
       ${w.phonetic?`<div class="study-phonetic">${escapeHtml(w.phonetic)}</div>`:''}
       <div style="margin-top:8px;color:var(--gray);font-size:14px;">点击查看释义</div>`;
     answerHtml = (w.poses||[]).map(p=>{let infl=p.inflection||{};let t='';if(p.pos==='n.')t=infl.plural?`<span class="inflection">(复数: ${infl.plural})</span>`:(infl.uncountable?'<span class="inflection">(不可数)</span>':'');else if(p.pos==='v.'){const vtvi=[infl.transitive&&'vt. 及物',infl.intransitive&&'vi. 不及物'].filter(Boolean).join(' / ');t=[vtvi&&`(${vtvi})`,infl.past&&`(过去式:${infl.past})`,infl.pastParticiple&&`(过去分词:${infl.pastParticiple})`].filter(Boolean).join('');}else if(p.pos==='adj.'||p.pos==='adv.')t=[infl.comparative&&`(比较级:${infl.comparative})`,infl.superlative&&`(最高级:${infl.superlative})`].filter(Boolean).join('');return `<div class="study-answer-item"><span class="pos">${p.pos}</span> ${escapeHtml(p.meaning)} ${t}</div>`;}).join('') +
-      (w.phrases||[]).map(ph=>`<div class="study-answer-item" style="font-size:13px;color:#666;">📌 ${escapeHtml(ph)}</div>`).join('') +
+      normalizePhrases(w.phrases).map(ph=>`<div class="study-answer-item" style="font-size:13px;color:#666;">📌 ${phrasePosLabel(ph)?`<b class="pos">${escapeHtml(phrasePosLabel(ph))}</b> `:''}${escapeHtml(ph.text)}</div>`).join('') +
       (w.examples||[]).map(ex=>`<div class="study-answer-item" style="font-size:13px;color:#666;font-style:italic;">💬 ${escapeHtml(ex)}</div>`).join('');
   }
   area.innerHTML = `
@@ -7698,6 +8170,10 @@ idbGetRaw().then(function(str){
      原第 7333-7704 行共 372 行（弹窗容器 7333-7347 + 脚本 7348-7704）。
      它与下面 #lkModal 共用 #lookupBtn，一次点击会先后弹出两个窗口。
      现在点击「🔤 查读音」只弹出下面这一个 #lkModal。 -->
+
+<!-- 短语点击检索弹窗容器（脚本会自动补内容，这里只占个位，保证容器一定存在） -->
+<div class="phrase-lookup-mask phlk-hide" id="phraseLookupMask"><div class="phrase-lookup-box" id="phraseLookupBox"></div><input class="pick-search" id="phraseLookupInput" placeholder="🔍 在检索出的单词中筛选…（Esc / ✕ 关闭）" style="margin-bottom:0;"></div>
+
 <!-- ===== 查单词（FreeDictionary 音标/朗读/例句 + MyMemory 中文）=====
      只保留一个弹窗：释义逐行翻译 + 例句翻译后写入，两个功能合一
      写入复用页面上原有的 #wordEn/#wordPhonetic（中文释义写入 #posList 内第一个 .pos-meaning）/#wordExamples/#wordNotes，
@@ -7738,6 +8214,7 @@ idbGetRaw().then(function(str){
   </div>
 </div>
 
+<script src="_hl.js"></script>
 <script>
 ;(function(){
   'use strict';
@@ -8345,5 +8822,184 @@ idbGetRaw().then(function(str){
   }
   if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', init); else init();
 })();
+
+/* ===== 短语点击检索：点击短语 → 拆词检索 → 弹窗 → 已有跳资料 / 没有跳在线查询 ===== */
+var PHRASE_STOP = {'a':1,'an':1,'the':1,'of':1,'to':1,'in':1,'on':1,'at':1,'for':1,'with':1,'by':1,'and':1,'or':1,'is':1,'are':1,'be':1,'am':1,'was':1,'were':1,'it':1,'that':1,'this':1};
+function phraseTokens(text){
+  return String(text||'').toLowerCase().split(/[^a-z']+/).filter(function(t){ return t.length>1 && !PHRASE_STOP[t]; });
+}
+function phraseStem(t){
+  if(t.length>4){
+    if(/ies$/.test(t)) return t.slice(0,-3)+'y';
+    if(/(ches|shes|sses|xes|zes)$/.test(t)) return t.slice(0,-2);
+    if(/es$/.test(t)) return t.slice(0,-1);
+    if(/s$/.test(t)) return t.slice(0,-1);
+  }
+  if(/ied$/.test(t)) return t.slice(0,-3)+'y';
+  if(/ing$/.test(t) && t.length>5) return t.slice(0,-3);
+  if(/ed$/.test(t) && t.length>4) return t.slice(0,-2);
+  return t;
+}
+function phraseMatchWord(tok, w){
+  if(!tok || !w) return false;
+  var en = String(w.en||'').toLowerCase();
+  if(!en) return false;
+  if(en === tok || en === phraseStem(tok)) return true;
+  var poses = w.poses || [];
+  for(var i=0;i<poses.length;i++){
+    var m = String(poses[i].meaning||'').toLowerCase();
+    if(m && (m.indexOf(tok)>=0 || m.indexOf(phraseStem(tok))>=0)) return true;
+  }
+  return false;
+}
+function phraseLookupResults(text){
+  var toks = phraseTokens(text);
+  var res = [], seen = {};
+  toks.forEach(function(tok){
+    var stem = phraseStem(tok), hit = null;
+    (DB.words||[]).forEach(function(w){
+      if(hit) return;
+      var en = String(w.en||'').toLowerCase();
+      if(en === tok || en === stem) hit = {w:w, kind:'exact'};
+    });
+    if(!hit){
+      (DB.words||[]).forEach(function(w){ if(!hit && phraseMatchWord(stem, w)) hit = {w:w, kind:'near'}; });
+    }
+    if(hit && !seen[hit.w.id]){ seen[hit.w.id] = 1; res.push({token:tok, w:hit.w, kind:hit.kind}); }
+    else if(!hit){ res.push({token:tok, w:null, kind:'miss'}); }
+  });
+  return res;
+}
+function phraseLookupFilter(list, key){
+  var k = String(key||'').toLowerCase();
+  if(!k) return list;
+  return list.filter(function(r){
+    return r.token.toLowerCase().indexOf(k)>=0 ||
+      (r.w && (String(r.w.en||'').toLowerCase().indexOf(k)>=0 ||
+        (r.w.poses||[]).some(function(p){ return String(p.meaning||'').toLowerCase().indexOf(k)>=0; })));
+  });
+}
+var phraseLookupSel = 0;
+function renderPhraseLookup(list, phraseText, key){
+  var box = document.getElementById('phraseLookupBox');
+  if(!box) return;
+  var list2 = phraseLookupFilter(list, key);
+  var listHtml = '';
+  var html = '<button class="phrase-lookup-close" id="phraseLookupClose" title="\u5173\u95ed">\u2715</button>' +
+    '<div class="phrase-lookup-title">' + escapeHtml(phraseText) + '</div>' +
+    '<div class="phrase-lookup-sub">\u5171 ' + list.length + ' \u4e2a\u5355\u8bcd' + (key ? '\uff0c\u7b5b\u9009\u51fa ' + list2.length + ' \u4e2a' : '') + ' \u00b7 \u70b9\u51fb\u5df2\u6709\u5355\u8bcd\u770b\u8d44\u6599\uff0c\u70b9\u51fb\u201c\u672a\u6536\u5f55\u201d\u53bb\u5728\u7ebf\u67e5\u8be2</div>';
+  if(list2.length === 0){
+    listHtml += '<div class="phrase-lookup-empty">\u6ca1\u6709\u5339\u914d\u7684\u5355\u8bcd</div>';
+  } else {
+    if(key) listHtml += '<div class="phrase-lookup-group">\u7b5b\u9009\u7ed3\u679c</div>';
+    listHtml += list2.map(function(r){
+      var idx = list.indexOf(r);
+      if(r.w){
+        var cn = (r.w.poses||[]).map(function(p){ return escapeHtml(p.meaning||''); }).join('；');
+        return '<div class="phrase-lookup-item" data-i="' + idx + '">' +
+          '<span><span class="pl-en">' + escapeHtml(r.w.en) + '</span>' +
+          (r.w.phonetic ? '<span class="pl-ph">' + escapeHtml(r.w.phonetic) : '') + '</span>' +
+          (r.kind === 'near' ? '<span class="pl-ph">(近似)</span>' : '') + '</span>' +
+          '<span class="pl-cn">' + cn + '</span></div>';
+      }
+      return '<div class="phrase-lookup-item" data-i="' + idx + '">' +
+        '<span><span class="pl-en">' + escapeHtml(r.token) + '</span></span>' +
+        '<span class="pl-miss">未收录 · 在线查询 →</span></div>';
+    }).join('');
+  }
+  box.innerHTML = html + '<div class="phrase-lookup-list" id="phraseLookupList">' + listHtml + '</div>';
+  var closeBtn = document.getElementById('phraseLookupClose');
+  if(closeBtn) closeBtn.onclick = closePhraseLookup;
+  box.querySelectorAll('.phrase-lookup-item').forEach(function(el){
+    el.onclick = function(){
+      var r = list[Number(el.dataset.i)];
+      if(!r) return;
+      closePhraseLookup();
+      if(r.w){ openWordDetail(r.w.id); }
+      else {
+        try{
+          var L = document.getElementById('lkModal');
+          var inp = document.getElementById('lkInput'), go = document.getElementById('lkGo');
+          if(L && inp && go){
+            L.style.display = 'flex'; L.classList.add('show');
+            inp.value = r.token; go.click();
+          } else { window.open('https://dict.youdao.com/result?word=' + encodeURIComponent(r.token) + '&lang=en', '_blank'); }
+        }catch(e){}
+      }
+    };
+  });
+  var cur = box.querySelector('.phrase-lookup-item[data-i="' + phraseLookupSel + '"]');
+  if(cur) cur.style.background = '#eef2ff';
+}
+function openPhraseLookup(phraseText){
+  var mask = document.getElementById('phraseLookupMask');
+  var input = document.getElementById('phraseLookupInput');
+  if(!mask || !input) return;
+  mask.classList.remove('phlk-hide');
+  mask.classList.remove('phlk-hide'); document.body.classList.add('phlk-open');
+  var list = phraseLookupResults(phraseText);
+  phraseLookupSel = 0;
+  mask.classList.remove('phlk-hide'); mask.classList.add('show');
+  input.value = '';
+  renderPhraseLookup(list, phraseText, '');
+  input.oninput = function(){ phraseLookupSel = 0; renderPhraseLookup(list, phraseText, this.value); };
+  input.onkeydown = function(e){
+    var items = Array.prototype.slice.call(document.getElementById('phraseLookupBox').querySelectorAll('.phrase-lookup-item'));
+    if(e.key === 'Escape'){ closePhraseLookup(); return; }
+    if(e.key === 'ArrowDown' || e.key === 'ArrowUp'){
+      e.preventDefault();
+      if(!items.length) return;
+      phraseLookupSel = (phraseLookupSel + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
+      items.forEach(function(el){ el.style.background = ''; });
+      items[phraseLookupSel].style.background = '#eef2ff';
+      return;
+    }
+    if(e.key === 'Enter'){
+      e.preventDefault();
+      var el = items[phraseLookupSel] || items[0];
+      if(el) el.click();
+    }
+  };
+}
+function closePhraseLookup(){
+  var mask = document.getElementById('phraseLookupMask');
+  if(mask){ mask.classList.remove('show'); mask.classList.add('phlk-hide'); document.body.classList.remove('phlk-open'); }
+}
+document.addEventListener('click', function(e){
+  var t = e.target;
+  if (t && t.closest && t.closest('#phraseLookupMask, #phraseLookupBox')) return;
+  document.querySelectorAll('.phrase-lookup-mask.show').forEach(function(m){ if(window.closePhraseLookup) closePhraseLookup(); });
+}, true);
+function bindPhraseLookup(root){
+  (root || document).querySelectorAll('.phrase-item .ph-text').forEach(function(el){
+    if(el.dataset.plBound === '1') return;
+    el.dataset.plBound = '1';
+    el.onclick = function(e){ e.stopPropagation(); openPhraseLookup(el.textContent || ''); };
+  });
+}
+(function(){
+  function install(){
+    if(!document.getElementById('phraseLookupMask')){
+      var d = document.createElement('div');
+      d.id = 'phraseLookupMask';
+      d.className = 'phrase-lookup-mask phlk-hide';
+      d.innerHTML = '<div class="phrase-lookup-box" id="phraseLookupBox"></div>' +
+        '<div style="width:100%;max-width:460px;"><input class="pick-search" id="phraseLookupInput" placeholder="🔍 在检索出的单词中筛选…（Esc 关闭）" style="margin-bottom:0;"></div>';
+      document.body.appendChild(d);
+      d.addEventListener('click', function(e){ if(e.target === d) closePhraseLookup(); });
+    }
+    if(typeof openWordDetail === 'function' && !openWordDetail._phWrapped){
+      var orig = openWordDetail;
+      openWordDetail = function(id){ orig(id); try{ bindPhraseLookup(document.getElementById('modalWordDetail')); }catch(e){} };
+      for(var k in orig){ openWordDetail[k] = orig[k]; }
+      openWordDetail._phWrapped = true;
+      if(typeof window !== 'undefined') window.openWordDetail = openWordDetail;
+    }
+    try{ bindPhraseLookup(document); }catch(e){}
+  }
+  if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', install);
+  else install();
+})();
+
 </script>
 </body>
