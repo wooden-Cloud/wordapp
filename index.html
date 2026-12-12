@@ -496,6 +496,21 @@ select[multiple]#wordGroup option:checked { background:var(--primary) linear-gra
 .bottom-nav button .nav-icon { font-size:20px; }
 .bottom-nav button.active { color:var(--primary); font-weight:600; }
 
+/* 指南笔记 */
+.note-card { background:#fff; border-radius:var(--radius); padding:12px 14px; margin-bottom:10px; box-shadow:var(--card-shadow); }
+.note-card .note-head { display:flex; justify-content:space-between; align-items:flex-start; gap:8px; }
+.note-card .note-title { font-weight:600; font-size:15px; word-break:break-word; }
+.note-card .note-time { font-size:11px; color:var(--gray); white-space:nowrap; }
+.note-card .note-body { font-size:13px; color:#555; margin-top:6px; white-space:pre-wrap; word-break:break-word; }
+.note-card .note-actions { display:flex; gap:8px; margin-top:10px; }
+.note-card .note-actions button { flex:1; padding:6px 0; border-radius:8px; border:none; font-size:13px; cursor:pointer; }
+.note-card .note-actions .btn-pin { background:#fff3d6; color:#b26a00; }
+.note-card .note-actions .btn-pin.pinned { background:var(--primary); color:#fff; }
+body.theme-dark .note-card .note-actions .btn-pin { background:#4a3f22; color:#f6d365; }
+.note-card[data-pinned="1"] { box-shadow:0 0 0 1px var(--primary), var(--card-shadow); }
+.note-empty { text-align:center; color:var(--gray); font-size:13px; padding:28px 12px; }
+body.theme-dark .note-card { background:#353b48; }
+
 /* 模态框 */
 .modal-overlay {
   display:none !important; position:fixed; top:0; left:0; right:0; bottom:0; z-index:200;
@@ -1630,6 +1645,45 @@ body.theme-dark .settings-switch .settings-slider{ background:#555; }
   </div>
 </div>
 
+<!-- ========== 指南页：自建笔记 ========== -->
+<div class="page" id="page-guide">
+  <div class="container">
+    <div class="search-bar" style="position:sticky;top:0;z-index:50;background:var(--light-gray);padding-top:8px;">
+      <div class="history-head">
+        <div class="history-title-row">
+          <span class="history-title">📖 指南</span>
+          <span class="history-range" id="guideRangeText">我的笔记</span>
+        </div>
+        <div class="order-toggle" id="guideOrderToggle">
+          <button class="order-btn active" data-gorder="desc" onclick="setGuideOrder('desc',this)">🕒 新进在前</button>
+          <button class="order-btn" data-gorder="asc" onclick="setGuideOrder('asc',this)">🕰 最早在前</button>
+        </div>
+      </div>
+    </div>
+    <div class="history-stat" id="guideStat"></div>
+    <input type="text" class="pick-search" id="guideSearch" placeholder="🔍 搜索笔记标题或内容" oninput="renderGuide()" style="margin-bottom:8px;">
+    <button class="btn btn-primary" style="width:100%;margin-bottom:10px;" onclick="openNoteEditor(null)">➕ 新建笔记</button>
+    <div id="guideList"></div>
+    <div class="home-footer-spacer" style="height:24px;"></div>
+  </div>
+</div>
+
+<!-- 笔记编辑弹窗 -->
+<div class="modal-overlay" id="modalNote">
+  <div class="modal-content" style="max-width:520px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+      <div style="font-weight:700;font-size:16px;" id="noteModalTitle">新建笔记</div>
+      <button class="modal-close" onclick="closeModal('modalNote')">✕</button>
+    </div>
+    <input type="text" id="noteTitleInput" placeholder="笔记标题（可留空）" style="width:100%;box-sizing:border-box;margin-bottom:8px;padding:8px 10px;border:1px solid var(--border);border-radius:8px;font-size:15px;outline:none;">
+    <textarea id="noteContentInput" rows="10" placeholder="在这里记点什么…支持多行文本" style="width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid var(--border);border-radius:8px;font-size:14px;outline:none;resize:vertical;"></textarea>
+    <div style="display:flex;gap:8px;margin-top:12px;">
+      <button class="btn" style="flex:1;background:var(--light-gray);" onclick="closeModal('modalNote')">取消</button>
+      <button class="btn btn-primary" style="flex:1;" onclick="saveNoteFromEditor()">💾 保存</button>
+    </div>
+  </div>
+</div>
+
 <!-- 底部导航 -->
 <div class="bottom-nav">
   <button class="active" data-page="home" onclick="switchPage('home',this)">
@@ -1646,6 +1700,9 @@ body.theme-dark .settings-switch .settings-slider{ background:#555; }
   </button>
   <button data-page="batch" onclick="openBatchImport()">
     <span class="nav-icon">📦</span>批量
+  </button>
+  <button data-page="guide" onclick="switchPage('guide',this)">
+    <span class="nav-icon">📖</span>指南
   </button>
 </div>
 
@@ -1905,7 +1962,7 @@ body.theme-dark .settings-switch .settings-slider{ background:#555; }
         <select id="batchGroupSelect"></select>
       </div>
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-        <label style="margin:0; font-size:14px; font-weight:600; color:#333;">单词列表（最多 100 个）</label>
+        <label style="margin:0; font-size:14px; font-weight:600; color:#333;">单词列表（最多 200 个）</label>
         <span id="batchCounter" style="font-size:12px; color:var(--gray);">已添加 0 / 20</span>
       </div>
       <div id="batchRows"></div>
@@ -2782,7 +2839,7 @@ if (typeof window !== 'undefined' && window.addEventListener) {
 }
 
 // ========== 导入单词（批量 + 单个）==========
-const BATCH_MAX = 100;
+const BATCH_MAX = 200;
 
 function openBatchImport() {
   // 构建分组下拉：始终包含「无分组」选项；没有分组时也可继续导入
@@ -3367,7 +3424,7 @@ function doBatchImport() {
     return;
   }
 
-  // 超过 20 个只取前 20
+  // 超过 BATCH_MAX 个只取前 BATCH_MAX
   const overLimit = valid.length > BATCH_MAX;
   const todo = valid.slice(0, BATCH_MAX);
 
@@ -3618,6 +3675,113 @@ function showAlert(msg) {
   overlay.querySelector('#altOk').onclick = close;
 }
 
+/* ===== 指南：自建笔记（独立于单词数据，存 localStorage 'guideNotes'） ===== */
+var GUIDE_NOTES_KEY = 'guideNotes';
+var guideOrder = 'desc';
+var editingNoteId = null;
+function loadGuideNotes(){
+  try{ var a = JSON.parse(localStorage.getItem(GUIDE_NOTES_KEY)||'[]'); return Array.isArray(a)?a:[]; }catch(e){ return []; }
+}
+function saveGuideNotes(arr){
+  try{ localStorage.setItem(GUIDE_NOTES_KEY, JSON.stringify(arr||[])); }catch(e){}
+}
+function setGuideOrder(order, btn){
+  guideOrder = order;
+  document.querySelectorAll('#guideOrderToggle .order-btn').forEach(function(b){ b.classList.remove('active'); });
+  if(btn) btn.classList.add('active');
+  renderGuide();
+}
+function openNoteEditor(id){
+  editingNoteId = id || null;
+  var t = document.getElementById('noteTitleInput'), c = document.getElementById('noteContentInput');
+  var titleEl = document.getElementById('noteModalTitle');
+  if(id){
+    var n = loadGuideNotes().find(function(x){ return x.id===id; });
+    if(!n){ showToast('笔记不存在'); return; }
+    t.value = n.title || ''; c.value = n.content || '';
+    if(titleEl) titleEl.textContent = '编辑笔记';
+  } else {
+    t.value = ''; c.value = '';
+    if(titleEl) titleEl.textContent = '新建笔记';
+  }
+  openModal('modalNote');
+}
+function saveNoteFromEditor(){
+  var t = (document.getElementById('noteTitleInput').value||'').trim();
+  var c = (document.getElementById('noteContentInput').value||'').trim();
+  if(!t && !c){ showToast('标题和内容不能同时为空'); return; }
+  var arr = loadGuideNotes(), now = Date.now();
+  if(editingNoteId){
+    var n = arr.find(function(x){ return x.id===editingNoteId; });
+    if(n){ n.title = t; n.content = c; n.updatedAt = now; }
+    showToast('笔记已更新');
+  } else {
+    arr.push({ id: 'note-' + now + '-' + Math.random().toString(36).slice(2,7), title: t, content: c, createdAt: now, updatedAt: now });
+    showToast('笔记已保存');
+  }
+  saveGuideNotes(arr);
+  closeModal('modalNote');
+  renderGuide();
+}
+function deleteNote(id){
+  if(!confirm('确定删除这条笔记吗？')) return;
+  saveGuideNotes(loadGuideNotes().filter(function(x){ return x.id!==id; }));
+  renderGuide();
+  showToast('笔记已删除');
+}
+/* 置顶：置顶的笔记永远排在前面，组内仍按当前排序方式
+   （把多个目标文件里都改成的追加写，改回原版读改写，省去一层拷贝） */
+function toggleNotePin(id){
+  var arr = loadGuideNotes(), n = arr.find(function(x){ return x.id===id; });
+  if(!n){ showToast('笔记不存在'); return; }
+  n.pinned = !n.pinned;
+  n.updatedAt = Date.now();
+  saveGuideNotes(arr);
+  renderGuide();
+  showToast(n.pinned ? '已置顶' : '已取消置顶');
+}
+function fmtNoteTime(ts){
+  if(!ts) return '';
+  var d = new Date(ts), p = function(n){ return n<10 ? '0'+n : ''+n; };
+  return (d.getMonth()+1)+'/'+p(d.getDate())+' '+p(d.getHours())+':'+p(d.getMinutes());
+}
+function renderGuide(){
+  var listEl = document.getElementById('guideList');
+  if(!listEl) return;
+  var kw = '';
+  try{ kw = ((document.getElementById('guideSearch')||{}).value || '').trim().toLowerCase(); }catch(e){}
+  var arr = loadGuideNotes().filter(function(n){
+    if(!kw) return true;
+    return ((n.title||'')+' '+(n.content||'')).toLowerCase().indexOf(kw) >= 0;
+  });
+  // 置顶优先，置顶组内与其余组各自按当前排序方式（新进在前 / 最早在前）
+  arr.sort(function(a,b){
+    var pa = a.pinned ? 1 : 0, pb = b.pinned ? 1 : 0;
+    if(pa !== pb) return pb - pa;
+    return guideOrder==='asc' ? (a.updatedAt||0)-(b.updatedAt||0) : (b.updatedAt||0)-(a.updatedAt||0);
+  });
+  var total = loadGuideNotes().length;
+  var st = document.getElementById('guideStat');
+  if(st) st.textContent = total ? ('共 ' + total + ' 条笔记' + (kw ? ('，匹配 ' + arr.length + ' 条') : '')) : '还没有笔记，点下方新建';
+  if(!arr.length){
+    listEl.innerHTML = '<div class="note-empty">' + (total ? '没有匹配的笔记' : '📭 暂无笔记<br>点「➕ 新建笔记」记下第一条') + '</div>';
+    return;
+  }
+  listEl.innerHTML = arr.map(function(n){
+    var body = (n.content||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    var title = (n.title || '未命名笔记').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    return '<div class="note-card"' + (n.pinned ? ' data-pinned="1"' : '') + '>'
+      + '<div class="note-head"><div class="note-title">' + (n.pinned ? '📌 ' : '') + title + '</div>'
+      + '<div class="note-time">' + fmtNoteTime(n.updatedAt || n.createdAt) + '</div></div>'
+      + (body ? '<div class="note-body">' + body + '</div>' : '')
+      + '<div class="note-actions">'
+      + '<button class="btn-pin' + (n.pinned ? ' pinned' : '') + '" onclick="toggleNotePin(\'' + n.id + '\')">' + (n.pinned ? '📍 取消置顶' : '📌 置顶') + '</button>'
+      + '<button class="btn-edit" onclick="openNoteEditor(\'' + n.id + '\')">✏️ 编辑</button>'
+      + '<button class="btn-del" onclick="deleteNote(\'' + n.id + '\')">🗑 删除</button>'
+      + '</div></div>';
+  }).join('');
+}
+
 function showToast(msg) {
   const t = document.getElementById('toast');
   t.textContent = msg; t.classList.add('show');
@@ -3660,7 +3824,7 @@ function switchPage(page, btn) {
   document.getElementById('page-'+page).classList.add('active');
   document.querySelectorAll('.bottom-nav button').forEach(b=>b.classList.remove('active'));
   btn.classList.add('active');
-  const titles = {home:'单词背诵工具', words:'单词列表', study:'背诵模式', history:'词历'};
+  const titles = {home:'单词背诵工具', words:'单词列表', study:'背诵模式', history:'词历', guide:'指南'};
   if(page==='scope'){ openScopeModal(); return; }
   if(page!=='words'){
     _multiSelMode=false; _multiSelIds=new Set();
@@ -3671,6 +3835,7 @@ function switchPage(page, btn) {
   document.getElementById('pageTitle').textContent = titles[page];
   if(page==='home') renderHome();
   if(page==='history') renderHistory();
+  if(page==='guide') renderGuide();
   if(page==='words'){
     // 从首页标签/搜索建议等场景带筛选进入时，跳过重置
     if(!window._preserveFilterOnEnter){
@@ -4690,7 +4855,7 @@ function renderMoveWordsList() {
   }
   // 多选上限提示（单次最多 100 个，与批量导入一致）
   const remain = 20 - (window._moveWordsSelected?window._moveWordsSelected.size:0);
-  container.innerHTML = pool.slice(0,100).map(w=>{
+  container.innerHTML = pool.slice(0,BATCH_MAX).map(w=>{
     const fromGroup = DB.groups.find(g=>g.id===w.groupId);
     const checked = window._moveWordsSelected.has(w.id) ? 'checked' : '';
     return `<div class="select-item">
@@ -4700,18 +4865,18 @@ function renderMoveWordsList() {
       <span style="margin-left:auto; font-size:11px; color:var(--gray);">${fromGroup?escapeHtml(fromGroup.name):'未分组'}</span>
     </div>`;
   }).join('') +
-  `<div style="font-size:12px; color:var(--gray); padding:8px 12px;">已选 ${window._moveWordsSelected.size} 个（单次最多 100 个）</div>`;
+  `<div style="font-size:12px; color:var(--gray); padding:8px 12px;">已选 ${window._moveWordsSelected.size} 个（单次最多 200 个）</div>`;
 }
 
 function toggleMoveWordSel(id, checked) {
   if(!window._moveWordsSelected) window._moveWordsSelected = new Set();
   if(checked){
-    if(window._moveWordsSelected.size>=20){ showToast('单次最多调入 20 个单词'); return; }
+    if(window._moveWordsSelected.size>=200){ showToast('单次最多调入 200 个单词'); return; }
     window._moveWordsSelected.add(id);
   } else {
     window._moveWordsSelected.delete(id);
   }
-  // 同步复选框状态（可能受 20 上限限制被拒）
+  // 同步复选框状态（可能受 200 上限限制被拒）
   const cb = document.querySelector('.move-word-cb[value="'+id+'"]');
   if(cb) cb.checked = window._moveWordsSelected.has(id);
   renderMoveWordsList();
@@ -4722,9 +4887,9 @@ function moveWordsSelectAll(on) {
   if(on){
     let n=0;
     cbs.forEach(cb=>{
-      if(!cb.checked && window._moveWordsSelected.size<20){ window._moveWordsSelected.add(cb.value); n++; }
+      if(!cb.checked && window._moveWordsSelected.size<200){ window._moveWordsSelected.add(cb.value); n++; }
     });
-    if(n===0 && window._moveWordsSelected.size>=20) showToast('单次最多调入 20 个单词');
+    if(n===0 && window._moveWordsSelected.size>=200) showToast('单次最多调入 200 个单词');
   } else {
     cbs.forEach(cb=>window._moveWordsSelected.delete(cb.value));
   }
@@ -4740,7 +4905,7 @@ function confirmMoveWords() {
   const ids = [];
   cbs.forEach(cb=>{ if(cb.checked) ids.push(cb.value); });
   if(ids.length===0){ showToast('请先勾选要加入的单词'); return; }
-  if(ids.length>20){ showToast('单次最多加入 20 个单词'); return; }
+  if(ids.length>200){ showToast('单次最多加入 200 个单词'); return; }
   let added=0, skipped=0;
   ids.forEach(id=>{
     const w = DB.words.find(x=>x.id===id);
@@ -4778,7 +4943,7 @@ function renderDerivativeWordSelect() {
   const container = document.getElementById('derivativeWordSelect');
   const groupId = document.getElementById('derivativeGroupSelect').value;
   const group = DB.derivatives.find(d=>d.id===groupId);
-  container.innerHTML = words.slice(0,100).map(w=>{
+  container.innerHTML = words.slice(0,BATCH_MAX).map(w=>{
     const checked = group && group.wordIds.includes(w.id) ? 'checked' : '';
     return `<div class="select-item">
       <input type="checkbox" value="${w.id}" class="deriv-word-cb" ${checked} onchange="toggleDerivSelect('${w.id}',this.checked)">
@@ -4907,7 +5072,7 @@ function renderLabelWordSelect() {
     return;
   }
   const remain = 20 - (window._labelSelected?window._labelSelected.size:0);
-  container.innerHTML = pool.slice(0,100).map(w=>{
+  container.innerHTML = pool.slice(0,BATCH_MAX).map(w=>{
     const checked = window._labelSelected.has(w.id)?'checked':'';
     return `<div class="select-item">
       <input type="checkbox" value="${w.id}" class="lw-cb" ${checked} onchange="toggleLabelSelect('${w.id}',this.checked)">
@@ -4965,7 +5130,7 @@ function renderAffixWordSelect() {
     return;
   }
   const remain = 20 - (window._affixSelected?window._affixSelected.size:0);
-  container.innerHTML = pool.slice(0,100).map(w=>{
+  container.innerHTML = pool.slice(0,BATCH_MAX).map(w=>{
     const checked = window._affixSelected.has(w.id)?'checked':'';
     return `<div class="select-item">
       <input type="checkbox" value="${w.id}" class="aw-cb" ${checked} onchange="toggleAffixSelect('${w.id}',this.checked)">
