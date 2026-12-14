@@ -9560,17 +9560,8 @@ function bindPhraseLookup(root){
     }
     try{ bindPhraseLookup(document); }catch(e){}
   }
-  function restoreInputs(){
-    try{
-      var c=cfg();
-      var u=$('aiProxyUrl'), m=$('aiModel');
-      if(u && !u.value && c.url) u.value=c.url;
-      if(m && !m.value) m.value=(c.model!=='deepseek-v4-flash' ? c.model : '');
-    }catch(e){}
-  }
-  if(document.readyState === 'loading'){
-    document.addEventListener('DOMContentLoaded', function(){ install(); restoreInputs(); });
-  } else { install(); restoreInputs(); }
+  if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', install);
+  else install();
 })();
 
 </script>
