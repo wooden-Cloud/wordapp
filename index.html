@@ -1438,7 +1438,7 @@ body.theme-dark .phrase-lookup-close{ color:#b2bec3; }
 <!-- 顶部栏 -->
 <div class="app-header">
   <div class="header-actions">
-    <button class="header-btn header-btn-left" id="lookupBtn">🔤 在线查询</button>
+    <button class="header-btn header-btn-left" id="lookupBtn">🌐 在线查询</button>
     <button class="header-btn header-btn-left" id="colorBtn" title="设置">⚙️ 设置</button>
     <button class="header-btn header-btn-left" id="levelCfgBtn" title="调整">🛠 调整</button>
     <h1 id="pageTitle">单词背诵工具</h1>
@@ -1877,6 +1877,35 @@ body.theme-dark .phrase-lookup-close{ color:#b2bec3; }
       <button class="btn btn-danger btn-sm" onclick="cloudDelete()">🗑️ 删除云端存档</button>
     </div>
     <div class="cloud-status" id="cloudStatus"></div>
+  </div>
+  <div style="margin-top:14px;padding-top:12px;border-top:1px dashed var(--border);">
+    <div class="settings-section-title">🤖 AI 补全（DeepSeek）</div>
+    <p style="font-size:12px;color:var(--gray);line-height:1.6;margin:0 0 10px 0;">
+      只需填 Cloudflare Worker 地址，API Key 存在 Worker 里，不会写进网页，也不会上传到你词库里。填好后在「🌐 在线查询」弹窗点「✨ AI 补全」即可自动回填表单。
+    </p>
+<div style="font-size:12px; color:var(--gray); margin:4px 0 10px; line-height:1.6;">
+      只需要填 Cloudflare Worker 地址，API Key 存在 Worker 里，不会写进网页。
+    </div>
+    <div class="form-group">
+      <label>Worker 地址</label>
+      <input type="text" id="aiProxyUrl" placeholder="https://xxx.your-account.workers.dev" autocomplete="off"
+             style="width:100%; padding:9px 10px; border:1px solid var(--border); border-radius:9px; font-size:14px; outline:none;">
+      <div style="font-size:12px; color:var(--gray); margin-top:4px;">以 https:// 开头，不要带尾斜杠、不要带 /chat/completions</div>
+    </div>
+    <div class="form-group">
+      <label>模型（可选）</label>
+      <input type="text" id="aiModel" placeholder="deepseek-v4-flash" autocomplete="off"
+             style="width:100%; padding:9px 10px; border:1px solid var(--border); border-radius:9px; font-size:14px; outline:none;">
+    </div>
+    <label style="display:flex; align-items:flex-start; gap:6px; font-size:12px; color:var(--gray); cursor:pointer; line-height:1.5; margin-bottom:10px;">
+          </label>
+    <label style="display:flex; align-items:center; gap:6px; font-size:13px; color:var(--gray); cursor:pointer; margin-bottom:12px;">
+      <input type="checkbox" id="aiOverwrite" style="margin-top:0;">
+      <span>补全时覆盖表单里已有的内容（不勾则追加）</span>
+    </label>
+    <button class="btn btn-primary btn-block" id="aiSetSave">💾 保存设置</button>
+    <button class="btn btn-outline btn-block" id="aiSetTest" style="margin-top:8px; font-size:13px;">🔌 测试连接</button>
+    <div id="aiSetTip" style="display:none; margin-top:10px; padding:8px 10px; border-radius:8px; font-size:12px; line-height:1.6;"></div>
   </div>
 </div>
 
@@ -8171,6 +8200,7 @@ idbGetRaw().then(function(str){
      它与下面 #lkModal 共用 #lookupBtn，一次点击会先后弹出两个窗口。
      现在点击「🔤 查读音」只弹出下面这一个 #lkModal。 -->
 
+
 <!-- 短语点击检索弹窗容器（脚本会自动补内容，这里只占个位，保证容器一定存在） -->
 <div class="phrase-lookup-mask phlk-hide" id="phraseLookupMask"><div class="phrase-lookup-box" id="phraseLookupBox"></div><input class="pick-search" id="phraseLookupInput" placeholder="🔍 在检索出的单词中筛选…（Esc / ✕ 关闭）" style="margin-bottom:0;"></div>
 
@@ -8189,6 +8219,7 @@ idbGetRaw().then(function(str){
              style="flex:1 1 140px; min-width:0; padding:9px 10px; border:1px solid var(--border); border-radius:9px; font-size:14px; outline:none;">
       <button id="lkGo" class="btn btn-primary" style="flex:0 0 auto; padding:9px 14px;">查询</button>
       <button id="lkClear" class="btn" style="flex:0 0 auto; padding:9px 10px;">清空</button>
+      <button id="aiFillBtn" class="btn btn-outline" style="flex:0 0 auto; padding:9px 10px;" title="用 DeepSeek 自动补全音标/释义/短语/例句">✨ AI 补全</button>
     </div>
 
     <div style="margin-bottom:8px; display:flex; flex-direction:column; gap:4px;">
@@ -8260,6 +8291,244 @@ idbGetRaw().then(function(str){
       if(ok && done) done();
     }catch(e3){}
   }
+
+/* ===== AI 补全（DeepSeek 代理）：设置 + 在线查询一键补全 =====
+   只新增，不改任何原有函数；Key 只存在 Worker 环境变量里，这里只存 Worker 地址 ===== */
+(function(){
+  'use strict';
+  var LS_URL='ai_proxy_url_v1', LS_MODEL='ai_model_v1', LS_OW='ai_overwrite_v1';
+  function $(id){ return document.getElementById(id); }
+  function cfg(){
+    var u=''; try{ u=(localStorage.getItem(LS_URL)||'').trim(); }catch(e){}
+    var m=''; try{ m=(localStorage.getItem(LS_MODEL)||'').trim(); }catch(e){}
+    var ow=false; try{ ow=localStorage.getItem(LS_OW)==='1'; }catch(e){}
+    return {url:u, model:m||'deepseek-v4-flash', overwrite:ow};
+  }
+  function saveCfg(o){
+    try{
+      if(o.url!==undefined) localStorage.setItem(LS_URL, o.url.trim().replace(/\/+$/,''));
+      if(o.model!==undefined) localStorage.setItem(LS_MODEL, o.model.trim());
+      if(o.overwrite!==undefined) localStorage.setItem(LS_OW, o.overwrite?'1':'0');
+    }catch(e){}
+  }
+  function normBase(u){
+    var s=String(u||'').trim().replace(/\/+$/,'');
+    if(s && !/^https?:\/\//i.test(s)) s='https://'+s;
+    return s;
+  }
+  function tip(html, ok){
+    var t=$('aiSetTip'); if(!t) return;
+    t.style.display='block'; t.innerHTML=html;
+    t.style.background = ok ? 'rgba(6,214,160,0.15)' : 'rgba(239,71,111,0.12)';
+    t.style.color = ok ? 'var(--success)' : 'var(--danger)';
+  }
+  function aiToast(msg){
+    try{ if(typeof showToast==='function'){ showToast(msg); return; } }catch(e){}
+    try{ alert(msg); }catch(e){}
+  }
+
+  /* ---- 设置弹窗 ---- */
+  /* 设置项已并入顶部「⚙️ 设置」面板（#themePanel 内的 🤖 AI 补全 区块） */
+  function openSettings(){
+    var p=$('themePanel');
+    var c=cfg();
+    if($('aiProxyUrl')) $('aiProxyUrl').value=c.url||'';
+    if($('aiModel'))    $('aiModel').value=c.model||'';
+    if($('aiOverwrite'))$('aiOverwrite').checked=!!c.overwrite;
+    if($('aiSetTip'))   $('aiSetTip').style.display='none';
+    if(p && !p.classList.contains('show')) p.classList.add('show');
+    try{ if(typeof syncSettingsControls==='function') syncSettingsControls(); }catch(e){}
+    try{ if(typeof cloudFillConfig==='function') cloudFillConfig(); }catch(e){}
+  }
+  function closeSettings(){ var p=$('themePanel'); if(p) p.classList.remove('show'); }
+  function saveSettings(){
+    var u=normBase($('aiProxyUrl') ? $('aiProxyUrl').value : '');
+    if(!u){ tip('请先填写 Worker 地址'); return; }
+    saveCfg({url:u, model:($('aiModel')?$('aiModel').value:''), overwrite:!!($('aiOverwrite')&&$('aiOverwrite').checked)});
+    tip('✅ 已保存：'+u, true);
+    aiToast('AI 设置已保存');
+  }
+  function testConn(){
+    var u=normBase($('aiProxyUrl') ? $('aiProxyUrl').value : '');
+    if(!u){ tip('请先填写 Worker 地址'); return; }
+    saveCfg({url:u, model:($('aiModel')?$('aiModel').value:''), overwrite:!!($('aiOverwrite')&&$('aiOverwrite').checked)});
+    tip('⏳ 正在请求…');
+    callAI([{role:'user',content:'回复两个字：正常'}], {max_tokens:16, temperature:0}).then(function(txt){
+      tip('✅ 连接成功，模型返回：'+(String(txt||'').slice(0,20)||'(空)'), true);
+    })['catch'](function(err){
+      tip('❌ 连接失败：'+err.message+'<br>请检查 Worker 地址是否可访问、Secret 是否配好、是否已重新部署。');
+    });
+  }
+
+  /* ---- 调用 Worker ---- */
+  function callAI(messages, opt){
+    opt=opt||{};
+    var c=cfg();
+    if(!c.url) return Promise.reject(new Error('尚未设置 Worker 地址，点「⚙️ AI」填写'));
+    var ctrl=(typeof AbortController!=='undefined') ? new AbortController() : null;
+    var timer=setTimeout(function(){ if(ctrl) ctrl.abort(); }, (opt.timeout||30000));
+    return fetch(c.url+'/', {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({messages:messages, temperature:(opt.temperature===undefined?0.2:opt.temperature), max_tokens:opt.max_tokens||1024}),
+      signal: ctrl ? ctrl.signal : undefined
+    }).then(function(r){
+      return r.text().then(function(txt){
+        var d=null; try{ d=JSON.parse(txt); }catch(e){}
+        if(!r.ok){
+          var msg=(d&&(d.error&&(d.error.message||d.error))||d.message)||txt||('HTTP '+r.status);
+          throw new Error('HTTP '+r.status+' · '+String(msg).slice(0,120));
+        }
+        if(d && d.error) throw new Error(String(d.error.message||d.error).slice(0,120));
+        if(d && d.choices && d.choices[0]){
+          var ch=d.choices[0];
+          return (ch.message && (ch.message.content||'')) || (ch.text||'') || '';
+        }
+        return txt||'';
+      });
+    })['catch'](function(e){
+      if(e && e.name==='AbortError') throw new Error('请求超时（30 秒）');
+      throw new Error((e && e.message) ? e.message : '网络错误');
+    });
+  }
+  function extractJSON(s){
+    var t=String(s||'').trim();
+    t=t.replace(/^```(?:json)?\s*/i,'').replace(/```\s*$/,'').trim();
+    var a=t.indexOf('{'), b=t.lastIndexOf('}');
+    if(a>=0 && b>a) t=t.slice(a,b+1);
+    return JSON.parse(t);
+  }
+
+  /* ---- 提示词 ---- */
+  function buildPrompt(word){
+    return '你是英语词典助手。请把下面这个词/短语整理成学习卡片，只输出 JSON，不要任何解释、不要 markdown 代码块。\n'
+      + '字段要求：\n'
+      + '{"word":"规范写法","phonetic":"/音标/","poses":[{"pos":"n.","meaning":"中文释义"}],"phrases":[{"pos":"n|v|adj|adv|prep","text":"短语"}],"examples":["英文例句"],"notes":["简短记忆提示"]}\n'
+      + '规则：poses 最多 4 条，pos 必须是 n. v. adj. adv. prep. conj. pron. 之一并带英文句点；'
+      + 'phrases 最多 6 条，pos 只能是 n v adj adv prep 之一（不带句点）；examples 最多 3 条且必须是简单易懂的英文句子；notes 最多 2 条且用中文；'
+      + '查不到就返回空数组，不要编造。\n'
+      + '待查询内容：'+word;
+  }
+
+  /* ---- 填入添加页表单 ---- */
+  function fillForm(d, overwrite){
+    var okList=[], miss=[];
+    function setVal(id, val){
+      var el=$(id); if(!el) { miss.push(id); return; }
+      if(val===undefined || val===null || val==='') return;
+      if(overwrite || !String(el.value||'').trim()) el.value=val;
+      else if(String(el.value).indexOf(String(val))<0) el.value=String(el.value).replace(/\s+$/,'')+'\n'+val;
+      okList.push(id);
+    }
+    try{ if(typeof openModal==='function') openModal('modalAddWord'); }catch(e){}
+    setVal('wordEn', d.word);
+    setVal('wordPhonetic', d.phonetic);
+    // 词性释义：写入 #posList 第一个词性块
+    try{
+      var first=(d.poses||[])[0];
+      if(first && first.meaning){
+        if(overwrite && typeof addPosBlock==='function' && typeof resetPosInflectionUI==='function'){
+          var box0=document.querySelector('#posList .pos-meaning');
+          if(box0) box0.value='';
+        }
+        var box=document.querySelector('#posList .pos-meaning');
+        if(!box && typeof addPosBlock==='function'){ addPosBlock(); box=document.querySelector('#posList .pos-meaning'); }
+        if(box){
+          var sel=box.closest('.pos-block') ? box.closest('.pos-block').querySelector('select') : null;
+          if(sel && first.pos){
+            var want=String(first.pos).replace(/\.$/,'')+'.';
+            if(overwrite || !sel.value) { sel.value=want; if(typeof onPosChange==='function') onPosChange(sel.closest('.pos-block').id.replace('posblock-',''), want); }
+          }
+          if(overwrite || !String(box.value||'').trim()) box.value=first.meaning;
+          else if(String(box.value).indexOf(first.meaning)<0) box.value=String(box.value).replace(/\s+$/,'')+'；'+first.meaning;
+          okList.push('posList');
+        } else miss.push('posList');
+      }
+    }catch(e){ miss.push('posList'); }
+    // 短语：按标签格式追加，<pos> 文本
+    try{
+      var ta=$('wordPhrases');
+      if(ta && (d.phrases||[]).length){
+        var lines=(d.phrases||[]).map(function(p){
+          var t=String((p&&p.text)||'').trim(); if(!t) return '';
+          var s=String((p&&p.pos)||'').trim().replace(/\.$/,'');
+          return s ? '<'+s+'> '+t : t;
+        }).filter(Boolean);
+        if(lines.length){
+          if(overwrite || !String(ta.value||'').trim()) ta.value=lines.join('\n');
+          else ta.value=String(ta.value).replace(/\s+$/,'')+'\n'+lines.join('\n');
+          try{
+            if(typeof normalizePhrases==='function'){ phraseDraft = normalizePhrases(ta.value.split(/\n+/)); }
+            if(typeof renderPhraseList==='function') renderPhraseList();
+          }catch(e0){}
+          if(typeof onFormChange==='function') onFormChange();
+          okList.push('wordPhrases');
+        }
+      }
+    }catch(e){ miss.push('wordPhrases'); }
+    if((d.examples||[]).length){
+      var ex=(d.examples||[]).map(function(x){ return String(x||'').trim(); }).filter(Boolean).join('\n');
+      if(ex) setVal('wordExamples', ex);
+    }
+    if((d.notes||[]).length){
+      var nt=(d.notes||[]).map(function(x){ return String(x||'').trim(); }).filter(Boolean).join('\n');
+      if(nt) setVal('wordNotes', nt);
+    }
+    try{ if(typeof onFormChange==='function') onFormChange(); }catch(e){}
+    return {ok:okList, miss:miss};
+  }
+
+  /* ---- 在线查询弹窗里的「✨ AI 补全」 ---- */
+  function getLkWord(){
+    var el=$('lkInput');
+    var v=el ? String(el.value||'').trim() : '';
+    if(v) return v;
+    try{
+      var s=window.getSelection ? String(window.getSelection().toString()||'').trim() : '';
+      if(s) return s;
+    }catch(e){}
+    return '';
+  }
+  function doAiFill(){
+    var word=getLkWord();
+    if(!word){ aiToast('请先在查询框里输入单词或短语'); return; }
+    var c=cfg();
+    if(!c.url){ openSettings(); aiToast('请先填写 Worker 地址并保存'); return; }
+    var btn=$('aiFillBtn');
+    if(btn){ btn.disabled=true; btn.dataset._t=btn.textContent; btn.textContent='⏳ AI 补全中…'; }
+    callAI([{role:'user',content:buildPrompt(word)}], {max_tokens:1024, temperature:0.2}).then(function(txt){
+      var d=extractJSON(txt);
+      if(!d || typeof d!=='object') throw new Error('返回内容无法解析');
+      var r=fillForm(d, c.overwrite);
+      var msg='✨ 已填入添加页：音标/释义/短语/例句/备注，请检查后保存';
+      if(r.miss.length) msg+='（未找到字段：'+r.miss.join(',')+'）';
+      aiToast(msg);
+      try{ if(typeof closeLkModal==='function') closeLkModal(); }catch(e){}
+      try{ var m=$('lkModal'); if(m){ m.style.display='none'; m.classList.remove('show'); } }catch(e){}
+    })['catch'](function(err){
+      aiToast('AI 补全失败：'+err.message);
+    })['then'](function(){
+      if(btn){ btn.disabled=false; btn.textContent=btn.dataset._t||'✨ AI 补全'; }
+    }, function(){ if(btn){ btn.disabled=false; btn.textContent=btn.dataset._t||'✨ AI 补全'; } });
+  }
+
+  /* ---- 绑定 ---- */
+  function bind(){
+    if(window._aiBound) return;
+    window._aiBound=true;
+    /* 入口统一走顶部「⚙️ 设置」面板，不再另插按钮 */
+    var sc=$('aiOpenSettings');
+    if(sc) sc.addEventListener('click', function(ev){ ev.preventDefault(); ev.stopPropagation(); openSettings(); });
+    var sv=$('aiSetSave');  if(sv) sv.addEventListener('click', saveSettings);
+    var st=$('aiSetTest');  if(st) st.addEventListener('click', testConn);
+    var fb=$('aiFillBtn');  if(fb) fb.addEventListener('click', function(ev){ ev.preventDefault(); ev.stopPropagation(); doAiFill(); });
+  }
+  if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', bind);
+  else bind();
+  window.aiFillWord = doAiFill;
+  window.openAiSettings = openSettings;
+})();
+
   if(!window._phCopyBound){
     window._phCopyBound=true;
     document.addEventListener('click', function(ev){
