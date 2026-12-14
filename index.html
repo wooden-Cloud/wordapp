@@ -8817,7 +8817,8 @@ idbGetRaw().then(function(str){
     var sv=$('aiSetSave');  if(sv) sv.addEventListener('click', saveSettings);
     var st=$('aiSetTest');  if(st) st.addEventListener('click', testConn);
     var fb=$('aiFillBtn');  if(fb) fb.addEventListener('click', function(ev){ ev.preventDefault(); ev.stopPropagation(); doAiFill(); });
-    var fb2=$('aiFillBtn2');  if(fb2) fb2.addEventListener('click', function(ev){ ev.preventDefault(); ev.stopPropagation(); aiFillInEditor(); });
+    var fb2=$('aiFillBtn2');  if(fb2 && !fb2._aiPickBound2) fb2.addEventListener('click', function(ev){ ev.preventDefault(); ev.stopPropagation(); aiFillInEditor(); });
+    var fp=$('aiFillPickBtn');  if(fp && !fp._aiPickBound){ fp._aiPickBound=true; fp.addEventListener('click', function(ev){ ev.preventDefault(); ev.stopPropagation(); aiFillInEditor('pick'); }); }
   }
   if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', bind);
   else bind();
