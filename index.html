@@ -1825,17 +1825,7 @@ body.theme-dark .phrase-lookup-close{ color:#b2bec3; }
     <button class="theme-btn" data-theme="dark" onclick="setTheme('dark')" title="暗黑模式"></button>
   </div>
 
-  <div style="margin-top:14px;padding-top:12px;border-top:1px dashed var(--border);">
-    <div class="settings-section-title">🖼️ 壁纸</div>
-    <div id="wallpaperState" style="font-size:12px;color:var(--gray);margin-bottom:8px;">未设置</div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap;">
-      <button class="btn btn-sm" id="pickWallpaperBtn" type="button">📷 从相册/拍照</button>
-      <button class="btn btn-sm" id="clearWallpaperBtn" type="button">🗑️ 移除壁纸</button>
-    </div>
-    <input type="file" id="wallpaperFileInput" accept="image/*" style="display:none">
-    <label style="font-size:12px;width:100%;display:block;margin-top:8px;">遮罩暗度 <input type="range" id="wallpaperDim" min="0" max="60" value="15" style="width:60%;vertical-align:middle;"> <span id="wallpaperDimVal">15%</span></label>
-    <div style="font-size:11px;color:var(--gray);margin-top:4px;">选图后可拖动缩放截取合适的区域。文字看不清时把暗度调高。壁纸存在本机，换设备不会跟着走。</div>
-  </div>
+  <div id="wallpaperMount"></div>
 
   <div style="margin-top:14px;padding-top:12px;border-top:1px dashed var(--border);">
     <div class="settings-section-title">🔊 朗诵设置</div>
@@ -1910,7 +1900,9 @@ body.theme-dark .phrase-lookup-close{ color:#b2bec3; }
     <p style="font-size:12px;color:var(--gray);line-height:1.6;margin:0 0 10px 0;">
       只需填 Cloudflare Worker 地址，API Key 存在 Worker 里，不会写进网页，也不会上传到你词库里。填好后在「添加/编辑单词」弹窗点「✨ AI 补全（只补不覆盖）」即可自动补充空缺内容。
     </p>
-    <div id="aiSavedInfo" style="display:none; font-size:12px; line-height:1.6; margin:0 0 10px; padding:8px 10px; border-radius:8px; background:rgba(6,214,160,0.12); color:var(--success); word-break:break-all;"></div>
+<div style="font-size:12px; color:var(--gray); margin:4px 0 10px; line-height:1.6;">
+      只需要填 Cloudflare Worker 地址，API Key 存在 Worker 里，不会写进网页。
+    </div>
     <div class="form-group">
       <label>Worker 地址</label>
       <input type="text" id="aiProxyUrl" placeholder="https://xxx.your-account.workers.dev" autocomplete="off"
@@ -1919,7 +1911,7 @@ body.theme-dark .phrase-lookup-close{ color:#b2bec3; }
     </div>
     <div class="form-group">
       <label>模型（可选）</label>
-      <input type="text" id="aiModel" placeholder="deepseek-chat（留空即用它）" autocomplete="off"
+      <input type="text" id="aiModel" placeholder="deepseek-v4-flash" autocomplete="off"
              style="width:100%; padding:9px 10px; border:1px solid var(--border); border-radius:9px; font-size:14px; outline:none;">
     </div>
     <label style="display:flex; align-items:flex-start; gap:6px; font-size:12px; color:var(--gray); cursor:pointer; line-height:1.5; margin-bottom:10px;">
@@ -8474,12 +8466,7 @@ idbGetRaw().then(function(str){
     var p=$('themePanel');
     var c=cfg();
     if($('aiProxyUrl')) $('aiProxyUrl').value=c.url||'';
-    if($('aiModel'))    $('aiModel').value=(c.model && c.model!=='deepseek-chat') ? c.model : '';
-    var info=$('aiSavedInfo');
-    if(info){
-      if(c.url){ info.style.display='block'; info.textContent='✅ 已保存：'+c.url+'　模型：'+(c.model||'deepseek-chat'); }
-      else { info.style.display='none'; }
-    }
+    if($('aiModel'))    $('aiModel').value=c.model||'';
     if($('aiOverwrite'))$('aiOverwrite').checked=!!c.overwrite;
     if($('aiSetTip'))   $('aiSetTip').style.display='none';
     if(p && !p.classList.contains('show')) p.classList.add('show');
@@ -9590,210 +9577,269 @@ function bindPhraseLookup(root){
 
 </script>
 <script>
-/* 主题与外观：壁纸（可裁剪） */
-const WALLPAPER_KEY = 'vocab_wallpaper';
-const WALLPAPER_MAX_EDGE = 1600;
-const WALLPAPER_QUALITY = 0.8;
-const WALLPAPER_MAX_CHARS = 3500000;
-function applyWallpaperCSS() {
-  let st = document.getElementById('wallpaper-style');
-  if (!st) { st = document.createElement('style'); st.id = 'wallpaper-style'; document.head.appendChild(st); }
-  const wp = localStorage.getItem(WALLPAPER_KEY) || '';
-  const dim = Number(localStorage.getItem('vocab_wallpaper_dim'));
-  const dimPct = isNaN(dim) ? 15 : Math.max(0, Math.min(60, dim));
-  const pos = localStorage.getItem('vocab_wallpaper_pos') || 'center';
-  st.textContent =
-    (wp ? 'body{background-image:url(' + wp + ') !important;background-size:cover;background-position:' + pos + ';background-repeat:no-repeat;}\n' : 'body{background-image:none !important;}\n') +
-    'body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;display:' + (wp ? 'block' : 'none') + ';background:rgba(0,0,0,' + (dimPct / 100) + ');}\n' +
-    (wp ? '.word-card,.group-card,.modal-content,.search-input-wrap,.suggest-item{background-color:rgba(255,255,255,0.92);}\nbody.theme-dark .word-card,body.theme-dark .group-card,body.theme-dark .modal-content,body.theme-dark .search-input-wrap,body.theme-dark .suggest-item{background-color:rgba(53,59,72,0.94);}\n' : '');
-}
-    s.textContent = css;
-    applyWallpaperCSS();
-  } catch (e) {}
-}
-function compressWallpaper(dataUrl, ratio) {
-  return new Promise(function (resolve, reject) {
-    const img = new Image();
-    img.onload = function () {
-      try {
-        let w = img.width, h = img.height;
-        if (ratio) {
-          const tr = ratio[0] / ratio[1], ir = w / h;
-          if (ir > tr) { w = Math.round(h * tr); } else { h = Math.round(w / tr); }
-        }
-        let scale = Math.min(1, WALLPAPER_MAX_EDGE / Math.max(w, h));
-        if (scale < 0.02) scale = 0.02;
-        w = Math.max(1, Math.round(w * scale)); h = Math.max(1, Math.round(h * scale));
-        const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
-        cv.getContext('2d').drawImage(img, 0, 0, w, h);
-        resolve(cv.toDataURL('image/jpeg', WALLPAPER_QUALITY));
-      } catch (e) { reject(e); }
-    };
-    img.onerror = reject;
-    img.src = dataUrl;
-  });
-}
-/* 简易裁剪弹层：固定比例框，可拖动、双指/滑块缩放 */
-function openWallpaperCropper(src, done) {
-  const old = document.getElementById('wpCropMask');
-  if (old) old.remove();
-  const mask = document.createElement('div');
-  mask.id = 'wpCropMask';
-  mask.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,0.85);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;';
-  mask.innerHTML =
-    '<div style="color:#fff;font-size:13px;">拖动图片选区域，滑块缩放</div>' +
-    '<div id="wpCropBox" style="position:relative;width:88vw;height:60vh;overflow:hidden;touch-action:none;background:#222;border-radius:10px;">' +
-    '<img id="wpCropImg" src="' + src + '" style="position:absolute;left:0;top:0;max-width:none;user-select:none;-webkit-user-drag:none;">' +
-    '</div>' +
-    '<input type="range" id="wpCropZoom" min="100" max="300" value="100" style="width:80%;">' +
-    '<div style="display:flex;gap:10px;">' +
-    '<button class="btn btn-sm" id="wpCropCancel">取消</button>' +
-    '<button class="btn btn-sm" id="wpCropOk" style="background:var(--primary);color:#fff;">使用这张</button></div>';
-  document.body.appendChild(mask);
-  const box = document.getElementById('wpCropBox');
-  const img = document.getElementById('wpCropImg');
-  const zoom = document.getElementById('wpCropZoom');
-  let st = { x: 0, y: 0, s: 1 };
-  function draw() {
-    img.style.width = (img.naturalWidth * st.s) + 'px';
-    img.style.height = 'auto';
-    img.style.transform = 'translate(' + st.x + 'px,' + st.y + 'px)';
+/* ============================================================
+   壁纸模块（单独提取自「单词背诵工具_外观精简版.html」）
+   内容：选图 → 拖动/双指或滑块缩放裁剪 → 存本机 → 铺到页面背景
+         + 遮罩暗度调节 + 移除壁纸
+   原实现位置：该文件 <script> 第 9571~9856 行，逻辑未改动，
+   仅删掉了其中与颜色自定义有关的部分（applyCustomColors 等），
+   并把 UI 插入点由第一个 .settings-section-title 后面改为
+   id="themePanel" 里 id="wallpaperMount" 的位置（见下方「接入」）。
+   依赖：页面里要有 showToast（没有也能跑，只是不弹提示）
+   存储键：vocab_wallpaper（图片）、vocab_wallpaper_dim（暗度 0~60）
+   ============================================================ */
+(function initWallpaperModule() {
+  'use strict';
+  const WALLPAPER_KEY = 'vocab_wallpaper';
+  const WALLPAPER_MAX_EDGE = 1600;
+  const WALLPAPER_QUALITY = 0.8;
+  const WALLPAPER_MAX_CHARS = 3500000;
+
+  function applyWallpaperCSS() {
+    let st = document.getElementById('wallpaper-style');
+    if (!st) { st = document.createElement('style'); st.id = 'wallpaper-style'; document.head.appendChild(st); }
+    const wp = localStorage.getItem(WALLPAPER_KEY) || '';
+    const dim = Number(localStorage.getItem('vocab_wallpaper_dim'));
+    const dimPct = isNaN(dim) ? 15 : Math.max(0, Math.min(60, dim));
+    const pos = localStorage.getItem('vocab_wallpaper_pos') || 'center';
+    st.textContent =
+      (wp ? 'body{background-image:url(' + wp + ') !important;background-size:cover;background-position:' + pos + ';background-repeat:no-repeat;}\n' : 'body{background-image:none !important;}\n') +
+      'body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;display:' + (wp ? 'block' : 'none') + ';background:rgba(0,0,0,' + (dimPct / 100) + ');}\n' +
+      (wp ? '.word-card,.group-card,.modal-content,.search-input-wrap,.suggest-item{background-color:rgba(255,255,255,0.92);}\nbody.theme-dark .word-card,body.theme-dark .group-card,body.theme-dark .modal-content,body.theme-dark .search-input-wrap,body.theme-dark .suggest-item{background-color:rgba(53,59,72,0.94);}\n' : '');
   }
-  function clamp() {
-    const w = img.naturalWidth * st.s, h = img.naturalHeight * st.s;
-    const bw = box.clientWidth, bh = box.clientHeight;
-    if (w < bw) st.x = (bw - w) / 2; else st.x = Math.min(0, Math.max(bw - w, st.x));
-    if (h < bh) st.y = (bh - h) / 2; else st.y = Math.min(0, Math.max(bh - h, st.y));
-  }
-  function fit() {
-    const bw = box.clientWidth, bh = box.clientHeight;
-    st.s = Math.max(bw / img.naturalWidth, bh / img.naturalHeight);
-    st.x = (bw - img.naturalWidth * st.s) / 2;
-    st.y = (bh - img.naturalHeight * st.s) / 2;
-    zoom.value = 100;
-    draw();
-  }
-  img.onload = fit;
-  if (img.complete && img.naturalWidth) fit();
-  let pinch = null;
-  box.addEventListener('touchstart', function (e) {
-    if (e.touches.length === 2) {
-      const dx = e.touches[0].clientX - e.touches[1].clientX, dy = e.touches[0].clientY - e.touches[1].clientY;
-      pinch = { d: Math.hypot(dx, dy), s: st.s, cx: (e.touches[0].clientX + e.touches[1].clientX) / 2, cy: (e.touches[0].clientY + e.touches[1].clientY) / 2, ox: st.x, oy: st.y };
-      return;
-    }
-    const t = e.touches[0];
-    box._sx = t.clientX - st.x; box._sy = t.clientY - st.y;
-  }, { passive: true });
-  box.addEventListener('touchmove', function (e) {
-    e.preventDefault();
-    if (pinch && e.touches.length === 2) {
-      const dx = e.touches[0].clientX - e.touches[1].clientX, dy = e.touches[0].clientY - e.touches[1].clientY;
-      const d = Math.hypot(dx, dy);
-      const base = img.naturalWidth * st.s;
-      let ns = pinch.s * (d / pinch.d);
-      ns = Math.max(pinch.s * 0.5, Math.min(pinch.s * 3, ns));
-      const bw = box.clientWidth, bh = box.clientHeight;
-      st.s = ns;
-      const rx = (pinch.cx - box.getBoundingClientRect().left - pinch.ox) / base;
-      const ry = (pinch.cy - box.getBoundingClientRect().top - pinch.oy) / (img.naturalHeight * pinch.s);
-      st.x = pinch.cx - box.getBoundingClientRect().left - rx * img.naturalWidth * ns;
-      st.y = pinch.cy - box.getBoundingClientRect().top - ry * img.naturalHeight * ns;
-      clamp(); draw();
-      zoom.value = Math.round((st.s / (Math.max(box.clientWidth / img.naturalWidth, box.clientHeight / img.naturalHeight))) * 100);
-      return;
-    }
-    const t = e.touches[0];
-    st.x = t.clientX - box._sx; st.y = t.clientY - box._sy;
-    clamp(); draw();
-  }, { passive: false });
-  box.addEventListener('touchend', function (e) { if (e.touches.length < 2) pinch = null; });
-  zoom.oninput = function () {
-    const bw = box.clientWidth, bh = box.clientHeight;
-    const base = Math.max(bw / img.naturalWidth, bh / img.naturalHeight);
-    const ns = base * (Number(zoom.value) / 100);
-    const cx = bw / 2 - st.x, cy = bh / 2 - st.y;
-    st.s = ns;
-    st.x = bw / 2 - cx * (ns / (st.s || ns)); st.y = bh / 2 - cy;
-    clamp(); draw();
-  };
-  function close() { mask.remove(); }
-  document.getElementById('wpCropCancel').onclick = close;
-  document.getElementById('wpCropOk').onclick = function () {
-    try {
-      const bw = box.clientWidth, bh = box.clientHeight;
-      const ir = img.naturalWidth / img.naturalHeight, tr = bw / bh;
-      let cw, ch;
-      if (ir > tr) { ch = img.naturalHeight; cw = ch * tr; } else { cw = img.naturalWidth; ch = cw / tr; }
-      const sx = Math.max(0, Math.min(img.naturalWidth - cw, -st.x / st.s));
-      const sy = Math.max(0, Math.min(img.naturalHeight - ch, -st.y / st.s));
-      const cv = document.createElement('canvas');
-      let out = Math.max(cw, ch);
-      if (out > WALLPAPER_MAX_EDGE) { const k = WALLPAPER_MAX_EDGE / out; cw *= k; ch *= k; out = WALLPAPER_MAX_EDGE; }
-      cv.width = Math.round(cw); cv.height = Math.round(ch);
-      cv.getContext('2d').drawImage(img, Math.round(sx), Math.round(sy), Math.round(cw), Math.round(ch), 0, 0, cv.width, cv.height);
-      done(cv.toDataURL('image/jpeg', WALLPAPER_QUALITY));
-    } catch (e) { if (typeof showToast === 'function') showToast('裁剪失败，请重试'); return; }
-    close();
-  };
-}
-/* 主题与外观：壁纸 UI 已直接写入设置面板 HTML，这里只负责绑定事件（不再动态插入，避免不显示） */
-(function bindWallpaperUI() {
-  var wpState = document.getElementById('wallpaperState');
-  var showWpState = function () {
-    if (!wpState) return;
-    var wp = '';
-    try { wp = localStorage.getItem(WALLPAPER_KEY) || ''; } catch (e) {}
-    wpState.textContent = wp ? '已设置（约 ' + (wp.length / 1024 | 0) + ' KB）' : '未设置';
-  };
-  showWpState();
-  window.refreshWallpaperState = showWpState;
-  var wpBtn = document.getElementById('pickWallpaperBtn');
-  var wpInput = document.getElementById('wallpaperFileInput');
-  if (wpBtn && wpInput) wpBtn.onclick = function () { wpInput.click(); };
-  if (wpInput) wpInput.onchange = function () {
-    var f = wpInput.files && wpInput.files[0];
-    wpInput.value = '';
-    if (!f) return;
-    if (!/^image\//.test(f.type)) { if (typeof showToast === 'function') showToast('请选择图片文件'); return; }
-    if (f.size / 1048576 > 20) { if (typeof showToast === 'function') showToast('图片超过 20MB，请换一张'); return; }
-    var fr = new FileReader();
-    fr.onload = function () {
-      openWallpaperCropper(fr.result, function (dataUrl) {
-        if (dataUrl.length > WALLPAPER_MAX_CHARS) { if (typeof showToast === 'function') showToast('图片过大，请缩小裁剪范围'); return; }
+
+  function compressWallpaper(dataUrl, ratio) {
+    return new Promise(function (resolve, reject) {
+      const img = new Image();
+      img.onload = function () {
         try {
-          localStorage.setItem(WALLPAPER_KEY, dataUrl);
-          applyWallpaperCSS();
-          showWpState();
-          if (typeof showToast === 'function') showToast('壁纸已应用（约 ' + (dataUrl.length / 1024 | 0) + ' KB）');
-        } catch (e) {
-          if (typeof showToast === 'function') showToast('保存失败：存储空间不足');
-        }
-      });
+          let w = img.width, h = img.height;
+          if (ratio) {
+            const tr = ratio[0] / ratio[1], ir = w / h;
+            if (ir > tr) { w = Math.round(h * tr); } else { h = Math.round(w / tr); }
+          }
+          let scale = Math.min(1, WALLPAPER_MAX_EDGE / Math.max(w, h));
+          if (scale < 0.02) scale = 0.02;
+          w = Math.max(1, Math.round(w * scale)); h = Math.max(1, Math.round(h * scale));
+          const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+          cv.getContext('2d').drawImage(img, 0, 0, w, h);
+          resolve(cv.toDataURL('image/jpeg', WALLPAPER_QUALITY));
+        } catch (e) { reject(e); }
+      };
+      img.onerror = reject;
+      img.src = dataUrl;
+    });
+  }
+
+  /* 简易裁剪弹层：固定比例框，可拖动、双指/滑块缩放 */
+  function openWallpaperCropper(src, done) {
+    const old = document.getElementById('wpCropMask');
+    if (old) old.remove();
+    const mask = document.createElement('div');
+    mask.id = 'wpCropMask';
+    mask.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,0.9);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:16px;box-sizing:border-box;';
+    mask.innerHTML =
+      '<div style="color:#fff;font-size:13px;line-height:1.5;text-align:center;">单指拖动选区域，双指或滑块缩放</div>' +
+      '<div id="wpCropBox" style="position:relative;width:100%;max-width:420px;height:min(62vh,520px);overflow:hidden;touch-action:none;background:#222;border-radius:12px;">' +
+      '<img id="wpCropImg" src="' + src + '" style="position:absolute;left:0;top:0;max-width:none;user-select:none;-webkit-user-drag:none;">' +
+      '</div>' +
+      '<input type="range" id="wpCropZoom" min="100" max="300" value="100" style="width:100%;max-width:420px;">' +
+      '<div style="display:flex;gap:10px;width:100%;max-width:420px;">' +
+      '<button class="btn btn-sm" id="wpCropCancel" style="flex:1 1 0;min-width:0;">取消</button>' +
+      '<button class="btn btn-sm" id="wpCropOk" style="flex:1 1 0;min-width:0;background:var(--primary);color:#fff;">使用这张</button></div>';
+    document.body.appendChild(mask);
+    const box = document.getElementById('wpCropBox');
+    const img = document.getElementById('wpCropImg');
+    const zoom = document.getElementById('wpCropZoom');
+    let st = { x: 0, y: 0, s: 1 };
+    function draw() {
+      img.style.width = (img.naturalWidth * st.s) + 'px';
+      img.style.height = 'auto';
+      img.style.transform = 'translate(' + st.x + 'px,' + st.y + 'px)';
+    }
+    function clamp() {
+      const w = img.naturalWidth * st.s, h = img.naturalHeight * st.s;
+      const bw = box.clientWidth, bh = box.clientHeight;
+      if (w < bw) st.x = (bw - w) / 2; else st.x = Math.min(0, Math.max(bw - w, st.x));
+      if (h < bh) st.y = (bh - h) / 2; else st.y = Math.min(0, Math.max(bh - h, st.y));
+    }
+    function fit() {
+      const bw = box.clientWidth, bh = box.clientHeight;
+      st.s = Math.max(bw / img.naturalWidth, bh / img.naturalHeight);
+      st.x = (bw - img.naturalWidth * st.s) / 2;
+      st.y = (bh - img.naturalHeight * st.s) / 2;
+      zoom.value = 100;
+      draw();
+    }
+    img.onload = fit;
+    if (img.complete && img.naturalWidth) fit();
+    let pinch = null;
+    box.addEventListener('touchstart', function (e) {
+      if (e.touches.length === 2) {
+        const dx = e.touches[0].clientX - e.touches[1].clientX, dy = e.touches[0].clientY - e.touches[1].clientY;
+        pinch = { d: Math.hypot(dx, dy), s: st.s, cx: (e.touches[0].clientX + e.touches[1].clientX) / 2, cy: (e.touches[0].clientY + e.touches[1].clientY) / 2, ox: st.x, oy: st.y };
+        return;
+      }
+      const t = e.touches[0];
+      box._sx = t.clientX - st.x; box._sy = t.clientY - st.y;
+    }, { passive: true });
+    box.addEventListener('touchmove', function (e) {
+      e.preventDefault();
+      if (pinch && e.touches.length === 2) {
+        const dx = e.touches[0].clientX - e.touches[1].clientX, dy = e.touches[0].clientY - e.touches[1].clientY;
+        const d = Math.hypot(dx, dy);
+        const base = img.naturalWidth * st.s;
+        let ns = pinch.s * (d / pinch.d);
+        ns = Math.max(pinch.s * 0.5, Math.min(pinch.s * 3, ns));
+        st.s = ns;
+        const rx = (pinch.cx - box.getBoundingClientRect().left - pinch.ox) / base;
+        const ry = (pinch.cy - box.getBoundingClientRect().top - pinch.oy) / (img.naturalHeight * pinch.s);
+        st.x = pinch.cx - box.getBoundingClientRect().left - rx * img.naturalWidth * ns;
+        st.y = pinch.cy - box.getBoundingClientRect().top - ry * img.naturalHeight * ns;
+        clamp(); draw();
+        zoom.value = Math.round((st.s / (Math.max(box.clientWidth / img.naturalWidth, box.clientHeight / img.naturalHeight))) * 100);
+        return;
+      }
+      const t = e.touches[0];
+      st.x = t.clientX - box._sx; st.y = t.clientY - box._sy;
+      clamp(); draw();
+    }, { passive: false });
+    box.addEventListener('touchend', function (e) { if (e.touches.length < 2) pinch = null; });
+    zoom.oninput = function () {
+      const bw = box.clientWidth, bh = box.clientHeight;
+      const base = Math.max(bw / img.naturalWidth, bh / img.naturalHeight);
+      const ns = base * (Number(zoom.value) / 100);
+      const cx = bw / 2 - st.x, cy = bh / 2 - st.y;
+      st.s = ns;
+      st.x = bw / 2 - cx * (ns / (st.s || ns)); st.y = bh / 2 - cy;
+      clamp(); draw();
     };
-    fr.onerror = function () { if (typeof showToast === 'function') showToast('图片读取失败'); };
-    fr.readAsDataURL(f);
-  };
-  var wpClear = document.getElementById('clearWallpaperBtn');
-  if (wpClear) wpClear.onclick = function () {
-    try { localStorage.removeItem(WALLPAPER_KEY); } catch (e) {}
-    applyWallpaperCSS();
-    showWpState();
-    if (typeof showToast === 'function') showToast('壁纸已移除');
-  };
-  var dim0 = Number(localStorage.getItem('vocab_wallpaper_dim'));
-  var wpDim = document.getElementById('wallpaperDim');
-  var wpDimVal = document.getElementById('wallpaperDimVal');
-  if (wpDim) {
-    wpDim.value = isNaN(dim0) ? 15 : dim0;
-    if (wpDimVal) wpDimVal.textContent = wpDim.value + '%';
-    wpDim.oninput = function () {
-      try { localStorage.setItem('vocab_wallpaper_dim', wpDim.value); } catch (e) {}
-      if (wpDimVal) wpDimVal.textContent = wpDim.value + '%';
-      applyWallpaperCSS();
+    function close() { mask.remove(); }
+    document.getElementById('wpCropCancel').onclick = close;
+    document.getElementById('wpCropOk').onclick = function () {
+      try {
+        const bw = box.clientWidth, bh = box.clientHeight;
+        const ir = img.naturalWidth / img.naturalHeight, tr = bw / bh;
+        let cw, ch;
+        if (ir > tr) { ch = img.naturalHeight; cw = ch * tr; } else { cw = img.naturalWidth; ch = cw / tr; }
+        const sx = Math.max(0, Math.min(img.naturalWidth - cw, -st.x / st.s));
+        const sy = Math.max(0, Math.min(img.naturalHeight - ch, -st.y / st.s));
+        const cv = document.createElement('canvas');
+        let out = Math.max(cw, ch);
+        if (out > WALLPAPER_MAX_EDGE) { const k = WALLPAPER_MAX_EDGE / out; cw *= k; ch *= k; out = WALLPAPER_MAX_EDGE; }
+        cv.width = Math.round(cw); cv.height = Math.round(ch);
+        cv.getContext('2d').drawImage(img, Math.round(sx), Math.round(sy), Math.round(cw), Math.round(ch), 0, 0, cv.width, cv.height);
+        done(cv.toDataURL('image/jpeg', WALLPAPER_QUALITY));
+      } catch (e) { if (typeof showToast === 'function') showToast('裁剪失败，请重试'); return; }
+      close();
     };
   }
+
+  /* ===== 设置面板 UI =====
+     接入原文件：在「主题与外观」8 个主题色下面加一行
+     <div id="wallpaperMount"></div>
+     然后把本文件整段贴进一个 <script> 即可（或作为外部 js 引入）。
+     若不加 wallpaperMount，脚本会退回原文件的行为：插到第一个
+     .settings-section-title 后面。 */
+  function mountUI() {
+    const panel = document.getElementById('themePanel');
+    if (!panel || document.getElementById('appearanceBlock')) return false;
+    const box = document.createElement('div');
+    box.id = 'appearanceBlock';
+    box.innerHTML =
+      '<div id="wallpaperMountInner" style="margin-top:14px;padding-top:12px;border-top:1px dashed var(--border);">' +
+      '<div class="settings-section-title">🖼️ 壁纸</div>' +
+      '<div class="settings-row"><span class="settings-row-label">状态</span>' +
+      '<span id="wallpaperState" style="flex:1 1 auto;min-width:0;font-size:12px;color:var(--gray);">未设置</span></div>' +
+      '<div class="settings-row"><span class="settings-row-label">操作</span>' +
+      '<div style="flex:1 1 auto;min-width:0;display:flex;gap:8px;">' +
+      '<button class="btn btn-sm" id="pickWallpaperBtn" style="flex:1 1 0;min-width:0;">📷 从相册/拍照</button>' +
+      '<button class="btn btn-sm" id="clearWallpaperBtn" style="flex:1 1 0;min-width:0;">🗑️ 移除壁纸</button></div></div>' +
+      '<input type="file" id="wallpaperFileInput" accept="image/*" style="display:none">' +
+      '<div class="settings-row"><span class="settings-row-label">遮罩暗度</span>' +
+      '<input type="range" id="wallpaperDim" min="0" max="60" value="15" style="flex:1 1 auto;min-width:0;vertical-align:middle;">' +
+      '<span id="wallpaperDimVal" style="flex:0 0 auto;font-size:12px;color:var(--gray);min-width:34px;text-align:right;">15%</span></div>' +
+      '<div style="font-size:11px;color:var(--gray);margin-top:4px;line-height:1.5;">选图后可拖动缩放截取合适的区域。文字看不清时把暗度调高。壁纸存在本机，换设备不会跟着走。</div>';
+    const mount = document.getElementById('wallpaperMount');
+    if (mount) mount.appendChild(box);
+    else {
+      const anchor = panel.querySelector('.settings-section-title');
+      if (!anchor) return false;
+      panel.insertBefore(box, anchor.nextSibling);
+    }
+    bindUI();
+    return true;
+  }
+  function bindUI() {
+    const wpState = document.getElementById('wallpaperState');
+    const showWpState = function () {
+      if (!wpState) return;
+      const wp = localStorage.getItem(WALLPAPER_KEY);
+      wpState.textContent = wp ? '已设置（约 ' + (wp.length / 1024 | 0) + ' KB）' : '未设置';
+    };
+    showWpState();
+    const wpBtn = document.getElementById('pickWallpaperBtn');
+    const wpInput = document.getElementById('wallpaperFileInput');
+    if (wpBtn && wpInput) wpBtn.onclick = function () { wpInput.click(); };
+    if (wpInput) wpInput.onchange = function () {
+      const f = wpInput.files && wpInput.files[0];
+      wpInput.value = '';
+      if (!f) return;
+      if (!/^image\//.test(f.type)) { if (typeof showToast === 'function') showToast('请选择图片文件'); return; }
+      if (f.size / 1048576 > 20) { if (typeof showToast === 'function') showToast('图片超过 20MB，请换一张'); return; }
+      const fr = new FileReader();
+      fr.onload = function () {
+        openWallpaperCropper(fr.result, function (dataUrl) {
+          if (dataUrl.length > WALLPAPER_MAX_CHARS) { if (typeof showToast === 'function') showToast('图片过大，请缩小裁剪范围'); return; }
+          try {
+            localStorage.setItem(WALLPAPER_KEY, dataUrl);
+            applyWallpaperCSS();
+            showWpState();
+            if (typeof showToast === 'function') showToast('壁纸已应用（约 ' + (dataUrl.length / 1024 | 0) + ' KB）');
+          } catch (e) {
+            if (typeof showToast === 'function') showToast('保存失败：存储空间不足');
+          }
+        });
+      };
+      fr.onerror = function () { if (typeof showToast === 'function') showToast('图片读取失败'); };
+      fr.readAsDataURL(f);
+    };
+    const wpClear = document.getElementById('clearWallpaperBtn');
+    if (wpClear) wpClear.onclick = function () {
+      try { localStorage.removeItem(WALLPAPER_KEY); } catch (e) {}
+      applyWallpaperCSS();
+      showWpState();
+      if (typeof showToast === 'function') showToast('壁纸已移除');
+    };
+    const dim0 = Number(localStorage.getItem('vocab_wallpaper_dim'));
+    const wpDim = document.getElementById('wallpaperDim');
+    const wpDimVal = document.getElementById('wallpaperDimVal');
+    if (wpDim) {
+      wpDim.value = isNaN(dim0) ? 15 : dim0;
+      if (wpDimVal) wpDimVal.textContent = wpDim.value + '%';
+      wpDim.oninput = function () {
+        try { localStorage.setItem('vocab_wallpaper_dim', wpDim.value); } catch (e) {}
+        if (wpDimVal) wpDimVal.textContent = wpDim.value + '%';
+        applyWallpaperCSS();
+      };
+    }
+  }
+  function boot() {
+    applyWallpaperCSS();
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mountUI);
+    else mountUI();
+  }
+  boot();
+  /* 对外接口 */
+  window.WallpaperModule = {
+    apply: applyWallpaperCSS,
+    openCropper: openWallpaperCropper,
+    compress: compressWallpaper,
+    mount: mountUI,
+    KEY: WALLPAPER_KEY
+  };
 })();
+
 </script>
 
 </body>
