@@ -2057,6 +2057,7 @@ body.theme-dark .phrase-lookup-close{ color:#b2bec3; }
   <button type="button" id="aiFillBtn2" class="btn btn-outline btn-block" title="一键补充：短语补到3条、例句补到2条、备注补到2条（三者都不足时可用）">✨ 一键补充（短语3·例句2·备注2）</button>
   <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center; margin-top:6px;">
     <span style="font-size:12px; color:var(--gray);">分别补充：</span>
+    <label style="font-size:12px; display:inline-flex; align-items:center; gap:3px;"><input type="checkbox" id="aiPickPhonetic">音标</label>
     <label style="font-size:12px; display:inline-flex; align-items:center; gap:3px;"><input type="checkbox" id="aiPickPhrase">短语</label>
     <label style="font-size:12px; display:inline-flex; align-items:center; gap:3px;"><input type="checkbox" id="aiPickExample">例句</label>
     <label style="font-size:12px; display:inline-flex; align-items:center; gap:3px;"><input type="checkbox" id="aiPickNote">备注</label>
@@ -8640,15 +8641,15 @@ idbGetRaw().then(function(str){
 
   /* ---- 单词编辑弹窗里的「✨ AI 补全」：只补充空缺内容，不覆盖已有 ---- */
   function enKey(s){ return String(s||'').toLowerCase().replace(/[^a-z0-9]/g,''); }
-  function appendUnique(id, lines){
+  function appendUnique(id, lines, keepCn){
     var el=$(id); if(!el) return false;
     var cur=String(el.value||'');
     var seen={};
-    cur.split(/\n+/).forEach(function(l){ var k=enKey(l); if(k) seen[k]=true; });
+    cur.split(/\n+/).forEach(function(l){ var k=enKey(keepCn?l.replace(/[\u4e00-\u9fa5].*$/,''):l); if(k) seen[k]=true; });
     var add=[];
     (lines||[]).forEach(function(l){
       var t=String(l||'').trim(); if(!t) return;
-      var k=enKey(t); if(!k || seen[k]) return;
+      var k=enKey(keepCn?t.replace(/[\u4e00-\u9fa5].*$/,''):t); if(!k || seen[k]) return;
       seen[k]=true; add.push(t);
     });
     if(!add.length) return false;
@@ -8660,7 +8661,7 @@ idbGetRaw().then(function(str){
     // 音标
     try{
       var ph=$('wordPhonetic');
-      if(d.phonetic && ph && !String(ph.value||'').trim()){ ph.value=d.phonetic; added.push('音标'); }
+      if(d.phonetic && ph && !String(ph.value||'').trim() && ph.dataset._aiWantPh==='1'){ ph.value=d.phonetic; delete ph.dataset._aiWantPh; added.push('音标'); } else if(ph){ delete ph.dataset._aiWantPh; }
     }catch(e){}
     // 词性释义：只补第一个空的释义框，不覆盖
     try{
@@ -8723,7 +8724,7 @@ idbGetRaw().then(function(str){
         var cn=String((x&&x.cn)||'').trim();
         return cn ? (en.replace(/[。\.!！\?？]+$/,'').replace(/\s+$/,'') + cn) : en;
       }).filter(Boolean);
-      if(appendUnique('wordExamples', ex)) added.push('例句'); else if(ex.length) skipped.push('例句');
+      if(appendUnique('wordExamples', ex, true)) added.push('例句'); else if(ex.length) skipped.push('例句');
     }catch(e){ skipped.push('例句'); }
     // 备注：整条文本去重
     try{
@@ -8742,8 +8743,9 @@ idbGetRaw().then(function(str){
     var cnt=aiCurrentCounts();
     var wantPh=0, wantEx=0, wantNt=0;
     if(mode === 'pick'){
-      var pP=$('aiPickPhrase'), pE=$('aiPickExample'), pN=$('aiPickNote');
-      if(!(pP && pP.checked) && !(pE && pE.checked) && !(pN && pN.checked)){ aiToast('请先勾选要补充的内容'); return; }
+      var pH0=$('aiPickPhonetic'), pP=$('aiPickPhrase'), pE=$('aiPickExample'), pN=$('aiPickNote');
+      if(!(pH0 && pH0.checked) && !(pP && pP.checked) && !(pE && pE.checked) && !(pN && pN.checked)){ aiToast('请先勾选要补充的内容'); return; }
+      if(pH0 && pH0.checked && !cnt.phonetic){ var _ph=$('wordPhonetic'); if(_ph && !String(_ph.value||'').trim()) _ph.dataset._aiWantPh='1'; }
       if(pP && pP.checked) wantPh = 1;
       if(pE && pE.checked) wantEx = 1;
       if(pN && pN.checked) wantNt = 1;
