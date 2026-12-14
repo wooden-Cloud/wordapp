@@ -1826,6 +1826,18 @@ body.theme-dark .phrase-lookup-close{ color:#b2bec3; }
   </div>
 
   <div style="margin-top:14px;padding-top:12px;border-top:1px dashed var(--border);">
+    <div class="settings-section-title">🖼️ 壁纸</div>
+    <div id="wallpaperState" style="font-size:12px;color:var(--gray);margin-bottom:8px;">未设置</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+      <button class="btn btn-sm" id="pickWallpaperBtn" type="button">📷 从相册/拍照</button>
+      <button class="btn btn-sm" id="clearWallpaperBtn" type="button">🗑️ 移除壁纸</button>
+    </div>
+    <input type="file" id="wallpaperFileInput" accept="image/*" style="display:none">
+    <label style="font-size:12px;width:100%;display:block;margin-top:8px;">遮罩暗度 <input type="range" id="wallpaperDim" min="0" max="60" value="15" style="width:60%;vertical-align:middle;"> <span id="wallpaperDimVal">15%</span></label>
+    <div style="font-size:11px;color:var(--gray);margin-top:4px;">选图后可拖动缩放截取合适的区域。文字看不清时把暗度调高。壁纸存在本机，换设备不会跟着走。</div>
+  </div>
+
+  <div style="margin-top:14px;padding-top:12px;border-top:1px dashed var(--border);">
     <div class="settings-section-title">🔊 朗诵设置</div>
     <div class="settings-row">
       <span class="settings-row-label">发音</span>
@@ -1898,9 +1910,7 @@ body.theme-dark .phrase-lookup-close{ color:#b2bec3; }
     <p style="font-size:12px;color:var(--gray);line-height:1.6;margin:0 0 10px 0;">
       只需填 Cloudflare Worker 地址，API Key 存在 Worker 里，不会写进网页，也不会上传到你词库里。填好后在「添加/编辑单词」弹窗点「✨ AI 补全（只补不覆盖）」即可自动补充空缺内容。
     </p>
-<div style="font-size:12px; color:var(--gray); margin:4px 0 10px; line-height:1.6;">
-      只需要填 Cloudflare Worker 地址，API Key 存在 Worker 里，不会写进网页。
-    </div>
+    <div id="aiSavedInfo" style="display:none; font-size:12px; line-height:1.6; margin:0 0 10px; padding:8px 10px; border-radius:8px; background:rgba(6,214,160,0.12); color:var(--success); word-break:break-all;"></div>
     <div class="form-group">
       <label>Worker 地址</label>
       <input type="text" id="aiProxyUrl" placeholder="https://xxx.your-account.workers.dev" autocomplete="off"
@@ -1909,7 +1919,7 @@ body.theme-dark .phrase-lookup-close{ color:#b2bec3; }
     </div>
     <div class="form-group">
       <label>模型（可选）</label>
-      <input type="text" id="aiModel" placeholder="deepseek-v4-flash" autocomplete="off"
+      <input type="text" id="aiModel" placeholder="deepseek-chat（留空即用它）" autocomplete="off"
              style="width:100%; padding:9px 10px; border:1px solid var(--border); border-radius:9px; font-size:14px; outline:none;">
     </div>
     <label style="display:flex; align-items:flex-start; gap:6px; font-size:12px; color:var(--gray); cursor:pointer; line-height:1.5; margin-bottom:10px;">
@@ -8464,7 +8474,12 @@ idbGetRaw().then(function(str){
     var p=$('themePanel');
     var c=cfg();
     if($('aiProxyUrl')) $('aiProxyUrl').value=c.url||'';
-    if($('aiModel'))    $('aiModel').value=c.model||'';
+    if($('aiModel'))    $('aiModel').value=(c.model && c.model!=='deepseek-chat') ? c.model : '';
+    var info=$('aiSavedInfo');
+    if(info){
+      if(c.url){ info.style.display='block'; info.textContent='✅ 已保存：'+c.url+'　模型：'+(c.model||'deepseek-chat'); }
+      else { info.style.display='none'; }
+    }
     if($('aiOverwrite'))$('aiOverwrite').checked=!!c.overwrite;
     if($('aiSetTip'))   $('aiSetTip').style.display='none';
     if(p && !p.classList.contains('show')) p.classList.add('show');
@@ -9722,54 +9737,27 @@ function openWallpaperCropper(src, done) {
     close();
   };
 }
-(function insertAppearanceUI() {
-  const panel = document.getElementById('themePanel');
-  if (!panel) return;
-  const anchor = panel.querySelector('.settings-section-title');
-  if (!anchor || document.getElementById('appearanceBlock')) return;
-  const box = document.createElement('div');
-  box.id = 'appearanceBlock';
-  box.innerHTML =
-    '<div style="margin-top:14px;padding-top:12px;border-top:1px dashed var(--border);">' +
-    '<div style="margin-top:14px;padding-top:12px;border-top:1px dashed var(--border);">' +
-    '<div class="settings-section-title">🖼️ 壁纸</div>' +
-    '<div id="wallpaperState" style="font-size:12px;color:var(--gray);margin-bottom:8px;">未设置</div>' +
-    '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
-    '<button class="btn btn-sm" id="pickWallpaperBtn">📷 从相册/拍照</button>' +
-    '<button class="btn btn-sm" id="clearWallpaperBtn">🗑️ 移除壁纸</button></div>' +
-    '<input type="file" id="wallpaperFileInput" accept="image/*" style="display:none">' +
-    '<label style="font-size:12px;width:100%;display:block;margin-top:8px;">遮罩暗度 <input type="range" id="wallpaperDim" min="0" max="60" value="15" style="width:60%;vertical-align:middle;"> <span id="wallpaperDimVal">15%</span></label>' +
-    '<div style="font-size:11px;color:var(--gray);margin-top:4px;">选图后可拖动缩放截取合适的区域。文字看不清时把暗度调高。壁纸存在本机，换设备不会跟着走。</div></div>';
-  panel.insertBefore(box, anchor.nextSibling);
-  const c = (function () { try { return JSON.parse(localStorage.getItem('vocab_custom_colors') || 'null') || {}; } catch (e) { return {}; } })();
-  if (ccEnabled) ccEnabled.onchange = function () {
-    if (ccRow) ccRow.style.display = ccEnabled.checked ? 'flex' : 'none';
-    saveCC();
-  };
-
-  const resetCC = document.getElementById('resetCustomColor');
-  if (resetCC) resetCC.onclick = function () {
-    try { localStorage.removeItem('vocab_custom_colors'); } catch (e) {}
-    if (ccEnabled) ccEnabled.checked = false;
-    if (ccRow) ccRow.style.display = 'none';
-    };
-  const wpState = document.getElementById('wallpaperState');
-  const showWpState = function () {
+/* 主题与外观：壁纸 UI 已直接写入设置面板 HTML，这里只负责绑定事件（不再动态插入，避免不显示） */
+(function bindWallpaperUI() {
+  var wpState = document.getElementById('wallpaperState');
+  var showWpState = function () {
     if (!wpState) return;
-    const wp = localStorage.getItem(WALLPAPER_KEY);
+    var wp = '';
+    try { wp = localStorage.getItem(WALLPAPER_KEY) || ''; } catch (e) {}
     wpState.textContent = wp ? '已设置（约 ' + (wp.length / 1024 | 0) + ' KB）' : '未设置';
   };
   showWpState();
-  const wpBtn = document.getElementById('pickWallpaperBtn');
-  const wpInput = document.getElementById('wallpaperFileInput');
+  window.refreshWallpaperState = showWpState;
+  var wpBtn = document.getElementById('pickWallpaperBtn');
+  var wpInput = document.getElementById('wallpaperFileInput');
   if (wpBtn && wpInput) wpBtn.onclick = function () { wpInput.click(); };
   if (wpInput) wpInput.onchange = function () {
-    const f = wpInput.files && wpInput.files[0];
+    var f = wpInput.files && wpInput.files[0];
     wpInput.value = '';
     if (!f) return;
     if (!/^image\//.test(f.type)) { if (typeof showToast === 'function') showToast('请选择图片文件'); return; }
     if (f.size / 1048576 > 20) { if (typeof showToast === 'function') showToast('图片超过 20MB，请换一张'); return; }
-    const fr = new FileReader();
+    var fr = new FileReader();
     fr.onload = function () {
       openWallpaperCropper(fr.result, function (dataUrl) {
         if (dataUrl.length > WALLPAPER_MAX_CHARS) { if (typeof showToast === 'function') showToast('图片过大，请缩小裁剪范围'); return; }
@@ -9786,16 +9774,16 @@ function openWallpaperCropper(src, done) {
     fr.onerror = function () { if (typeof showToast === 'function') showToast('图片读取失败'); };
     fr.readAsDataURL(f);
   };
-  const wpClear = document.getElementById('clearWallpaperBtn');
+  var wpClear = document.getElementById('clearWallpaperBtn');
   if (wpClear) wpClear.onclick = function () {
     try { localStorage.removeItem(WALLPAPER_KEY); } catch (e) {}
     applyWallpaperCSS();
     showWpState();
     if (typeof showToast === 'function') showToast('壁纸已移除');
   };
-  const dim0 = Number(localStorage.getItem('vocab_wallpaper_dim'));
-  const wpDim = document.getElementById('wallpaperDim');
-  const wpDimVal = document.getElementById('wallpaperDimVal');
+  var dim0 = Number(localStorage.getItem('vocab_wallpaper_dim'));
+  var wpDim = document.getElementById('wallpaperDim');
+  var wpDimVal = document.getElementById('wallpaperDimVal');
   if (wpDim) {
     wpDim.value = isNaN(dim0) ? 15 : dim0;
     if (wpDimVal) wpDimVal.textContent = wpDim.value + '%';
