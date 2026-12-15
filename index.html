@@ -7937,8 +7937,28 @@ async function cloudUpload() {
   cloudSetStatus('正在上传…');
   try {
     var payload = cloudStamp(DB);
+    try { payload.guideNotes = loadGuideNotes(); } catch (e) {}
     var body = { public: false, files: {}, description: '单词背诵工具云存档（自动同步，勿手动修改）' };
     body.files[CLOUD_FILE] = { content: JSON.stringify(payload) };
+    // 上传前体积检查：Gist 单文件上限 100MB，超 5MB 先提醒，避免被静默截断
+    try {
+      var _json = body.files[CLOUD_FILE].content;
+      var _bytes = new Blob([_json]).size;
+      var _mb = _bytes / 1048576;
+      if (_mb > 100) {
+        cloudSetStatus('存档 ' + _mb.toFixed(1) + 'MB 超过 Gist 单文件 100MB 上限，已阻止上传；请删除备注里的大附件（图片/音频）后重试', 'err');
+        showToast('存档过大，已阻止上传');
+        return;
+      }
+      if (_mb > 5) {
+        var _msg = '存档约 ' + _mb.toFixed(1) + 'MB（>5MB），GitHub 读取时可能被截断，确定继续上传？';
+        if (!(window.confirm ? window.confirm(_msg) : true)) {
+          cloudSetStatus('已取消上传', 'warn');
+          return;
+        }
+        cloudSetStatus('存档较大（' + _mb.toFixed(1) + 'MB），正在上传…');
+      }
+    } catch (_sizeErr) {}
     var gistId = cfg.gistId;
     if (gistId) {
       // 更新已有 gist
@@ -7998,6 +8018,7 @@ async function cloudDownload() {
     DB = next;
     migrateData();
     saveDBNow();
+    if (Array.isArray(remote.guideNotes)) { saveGuideNotes(remote.guideNotes); if (typeof renderGuide === 'function') renderGuide(); }
     try { localStorage.removeItem('wordtool_cloud_backup'); } catch (e) {}
     renderHome();
     var savedAt = remote._savedAt ? new Date(remote._savedAt).toLocaleString() : '未知时间';
@@ -8045,6 +8066,7 @@ function exportData() {
   if(out.words && out.words.forEach) out.words.forEach(function(w){
     if(Array.isArray(w.history) && w.history.length > 20) w.history = [w.history[0]].concat(w.history.slice(-19));
   });
+  try { var _gn = loadGuideNotes(); if (_gn && _gn.length) out.guideNotes = _gn; } catch(e) {}
   const data = JSON.stringify(out, null, 2);
   const blob = new Blob([data], {type:'application/json'});
   const url = URL.createObjectURL(blob);
@@ -8067,7 +8089,9 @@ function importData(e) {
       if(confirm('导入将覆盖现有数据，确定继续？')){
         DB = Object.assign({groups:[],labels:[],affixes:[],derivatives:[],words:[]}, data);
         migrateData();          // 与 cloudDownload 一致：补齐旧存档缺失字段（含词历 history）
-        saveDBNow(); renderHome();
+        saveDBNow();
+        if (Array.isArray(data.guideNotes)) { saveGuideNotes(data.guideNotes); if (typeof renderGuide === 'function') renderGuide(); }
+        renderHome();
         if(typeof renderHistory === 'function') renderHistory();   // 停在词历页时同步刷新
         showToast('数据已导入');
       }
