@@ -1914,6 +1914,12 @@ body.theme-dark .phrase-lookup-close{ color:#b2bec3; }
       <input type="text" id="aiModel" placeholder="deepseek-v4-flash" autocomplete="off"
              style="width:100%; padding:9px 10px; border:1px solid var(--border); border-radius:9px; font-size:14px; outline:none;">
     </div>
+    <label style="display:flex; align-items:flex-start; gap:6px; font-size:12px; color:var(--gray); cursor:pointer; line-height:1.5; margin-bottom:10px;">
+          </label>
+    <label style="display:flex; align-items:center; gap:6px; font-size:13px; color:var(--gray); cursor:pointer; margin-bottom:12px;">
+      <input type="checkbox" id="aiOverwrite" style="margin-top:0;">
+      <span>兼容旧选项：AI 补全现已固定为「只补充空缺内容、绝不覆盖」，此项不再生效</span>
+    </label>
     <button class="btn btn-primary btn-block" id="aiSetSave">💾 保存设置</button>
     <button class="btn btn-outline btn-block" id="aiSetTest" style="margin-top:8px; font-size:13px;">🔌 测试连接</button>
     <div id="aiSetTip" style="display:none; margin-top:10px; padding:8px 10px; border-radius:8px; font-size:12px; line-height:1.6;"></div>
@@ -7932,6 +7938,7 @@ async function cloudUpload() {
   try {
     var payload = cloudStamp(DB);
     try { payload.guideNotes = loadGuideNotes(); } catch (e) {}
+    try { if (typeof cloudCfg === 'function') payload.aiCfg = cloudCfg(); } catch (e) {}
     var body = { public: false, files: {}, description: '单词背诵工具云存档（自动同步，勿手动修改）' };
     body.files[CLOUD_FILE] = { content: JSON.stringify(payload) };
     // 上传前体积检查：Gist 单文件上限 100MB，超 5MB 先提醒，避免被静默截断
@@ -8013,6 +8020,7 @@ async function cloudDownload() {
     migrateData();
     saveDBNow();
     if (Array.isArray(remote.guideNotes)) { saveGuideNotes(remote.guideNotes); if (typeof renderGuide === 'function') renderGuide(); }
+    try { if (remote.aiCfg && typeof saveCfg === 'function') { saveCfg({url: remote.aiCfg.url, model: remote.aiCfg.model}); if (typeof restoreAiCfg === 'function') restoreAiCfg(); } } catch (e) {}
     try { localStorage.removeItem('wordtool_cloud_backup'); } catch (e) {}
     renderHome();
     var savedAt = remote._savedAt ? new Date(remote._savedAt).toLocaleString() : '未知时间';
@@ -8061,6 +8069,7 @@ function exportData() {
     if(Array.isArray(w.history) && w.history.length > 20) w.history = [w.history[0]].concat(w.history.slice(-19));
   });
   try { var _gn = loadGuideNotes(); if (_gn && _gn.length) out.guideNotes = _gn; } catch(e) {}
+  try { if (typeof cloudCfg === 'function') { var _ac = cloudCfg(); if (_ac && (_ac.url || _ac.model)) out.aiCfg = _ac; } } catch(e) {}
   const data = JSON.stringify(out, null, 2);
   const blob = new Blob([data], {type:'application/json'});
   const url = URL.createObjectURL(blob);
@@ -8085,6 +8094,7 @@ function importData(e) {
         migrateData();          // 与 cloudDownload 一致：补齐旧存档缺失字段（含词历 history）
         saveDBNow();
         if (Array.isArray(data.guideNotes)) { saveGuideNotes(data.guideNotes); if (typeof renderGuide === 'function') renderGuide(); }
+        try { if (data.aiCfg && typeof saveCfg === 'function') { saveCfg({url: data.aiCfg.url, model: data.aiCfg.model}); if (typeof restoreAiCfg === 'function') restoreAiCfg(); } } catch(e) {}
         renderHome();
         if(typeof renderHistory === 'function') renderHistory();   // 停在词历页时同步刷新
         showToast('数据已导入');
@@ -8234,6 +8244,7 @@ loadDBSyncFallback();
 loadTheme();
 // 单词页排序按钮状态恢复已由上方排序切换模块内的 paint() 统一处理（含熟练度箭头方向），此处不再重复操作
 renderHome();
+try{ if(typeof refreshRankingBadges==='function') refreshRankingBadges(); if(typeof renderRanking==='function') renderRanking(); }catch(e){}
 // IndexedDB 读取完成前：遮住单词列表，防止这一瞬间背到 / 删到还没被覆盖的旧数据
 try{ if(document.getElementById('wordsList')) injectHydrateBanner(); }catch(e){}
 
@@ -8258,6 +8269,7 @@ idbGetRaw().then(function(str){
       DB.words.forEach(function(w){ if(!w.fc) w.fc={cn2en:0,en2cn:0}; if(typeof w.fc.cn2en!=='number') w.fc.cn2en=0; if(typeof w.fc.en2cn!=='number') w.fc.en2cn=0; });
       migrateData();
       renderHome();
+      try{ if(typeof refreshRankingBadges==='function') refreshRankingBadges(); if(typeof renderRanking==='function') renderRanking(); }catch(e){}
       try { if (typeof pageTitle !== 'undefined' && document.getElementById('wordsList')) renderWords(); } catch(e){}
     }
   } catch(e){ console.error('IDB hydrate error', e); }
@@ -8448,7 +8460,7 @@ idbGetRaw().then(function(str){
    只新增，不改任何原有函数；Key 只存在 Worker 环境变量里，这里只存 Worker 地址 ===== */
 (function(){
   'use strict';
-  var LS_URL='ai_proxy_url_v1', LS_MODEL='ai_model_v1', LS_OW='ai_overwrite_v1';
+  var LS_URL='ai_proxy_url_v1', LS_MODEL='ai_model_v1', LS_OW='ai_overwrite_v1', LS_CLOUD='ai_cfg_cloud_v1';
   function $(id){ return document.getElementById(id); }
   function cfg(){
     var u=''; try{ u=(localStorage.getItem(LS_URL)||'').trim(); }catch(e){}
@@ -8456,8 +8468,13 @@ idbGetRaw().then(function(str){
     var ow=false; try{ ow=localStorage.getItem(LS_OW)==='1'; }catch(e){}
     return {url:u, model:m||'deepseek-v4-flash', overwrite:ow};
   }
+  function cloudCfg(){ var o={}; try{ o=JSON.parse(localStorage.getItem(LS_CLOUD)||'{}')||{}; }catch(e){} return o; }
   function saveCfg(o){
     try{
+      var cc=cloudCfg();
+      if(o.url!==undefined) cc.url=normBase(o.url);
+      if(o.model!==undefined) cc.model=String(o.model||'').trim();
+      localStorage.setItem(LS_CLOUD, JSON.stringify(cc));
       if(o.url!==undefined) localStorage.setItem(LS_URL, normBase(o.url));
       if(o.model!==undefined) localStorage.setItem(LS_MODEL, o.model.trim());
       if(o.overwrite!==undefined) localStorage.setItem(LS_OW, o.overwrite?'1':'0');
@@ -8484,26 +8501,41 @@ idbGetRaw().then(function(str){
   function openSettings(){
     var p=$('themePanel');
     var c=cfg();
+    try{ if(!c.url && !c.model) restoreAiCfg(); }catch(e){}
     if($('aiProxyUrl')) $('aiProxyUrl').value=c.url||'';
     if($('aiModel'))    $('aiModel').value=c.model||'';
-    /* 旧 overwrite 字段不再提供界面，仅保留读取兼容 */
+    if($('aiOverwrite'))$('aiOverwrite').checked=!!c.overwrite;
+    try{
+      var cc=cloudCfg();
+      if(cc.url && $('aiProxyUrl')) $('aiProxyUrl').value=cc.url;
+      if(cc.model && $('aiModel')) $('aiModel').value=cc.model;
+      if(cc.url || cc.model) saveCfg({url:cc.url, model:cc.model});
+    }catch(e){}
     if($('aiSetTip'))   $('aiSetTip').style.display='none';
     if(p && !p.classList.contains('show')) p.classList.add('show');
     try{ if(typeof syncSettingsControls==='function') syncSettingsControls(); }catch(e){}
     try{ if(typeof cloudFillConfig==='function') cloudFillConfig(); }catch(e){}
   }
   function closeSettings(){ var p=$('themePanel'); if(p) p.classList.remove('show'); }
+  function restoreAiCfg(){
+    try{
+      var c=cfg();
+      if(c.url && $('aiProxyUrl') && !$('aiProxyUrl').value) $('aiProxyUrl').value=c.url;
+      if($('aiModel') && !$('aiModel').value) $('aiModel').value=c.model||'';
+    }catch(e){}
+  }
+  try{ if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', restoreAiCfg); else restoreAiCfg(); }catch(e){}
   function saveSettings(){
     var u=normBase($('aiProxyUrl') ? $('aiProxyUrl').value : '');
     if(!u){ tip('请先填写 Worker 地址'); return; }
-    saveCfg({url:u, model:($('aiModel')?$('aiModel').value:''), overwrite:!!(c&&c.overwrite)});
+    saveCfg({url:u, model:($('aiModel')?$('aiModel').value:''), overwrite:!!($('aiOverwrite')&&$('aiOverwrite').checked)});
     tip('✅ 已保存：'+u, true);
     aiToast('AI 设置已保存');
   }
   function testConn(){
     var u=normBase($('aiProxyUrl') ? $('aiProxyUrl').value : '');
     if(!u){ tip('请先填写 Worker 地址'); return; }
-    saveCfg({url:u, model:($('aiModel')?$('aiModel').value:''), overwrite:!!(c&&c.overwrite)});
+    saveCfg({url:u, model:($('aiModel')?$('aiModel').value:''), overwrite:!!($('aiOverwrite')&&$('aiOverwrite').checked)});
     tip('⏳ 正在请求…');
     callAI([{role:'user',content:'回复两个字：正常'}], {max_tokens:16, temperature:0}).then(function(txt){
       tip('✅ 连接成功，模型返回：'+(String(txt||'').slice(0,20)||'(空)'), true);
