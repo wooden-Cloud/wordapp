@@ -8240,6 +8240,7 @@ loadDBSyncFallback();
 loadTheme();
 // 单词页排序按钮状态恢复已由上方排序切换模块内的 paint() 统一处理（含熟练度箭头方向），此处不再重复操作
 renderHome();
+try{ if(typeof refreshRankingBadges==='function') refreshRankingBadges(); if(typeof renderRanking==='function') renderRanking(); }catch(e){}
 // IndexedDB 读取完成前：遮住单词列表，防止这一瞬间背到 / 删到还没被覆盖的旧数据
 try{ if(document.getElementById('wordsList')) injectHydrateBanner(); }catch(e){}
 
@@ -8264,6 +8265,7 @@ idbGetRaw().then(function(str){
       DB.words.forEach(function(w){ if(!w.fc) w.fc={cn2en:0,en2cn:0}; if(typeof w.fc.cn2en!=='number') w.fc.cn2en=0; if(typeof w.fc.en2cn!=='number') w.fc.en2cn=0; });
       migrateData();
       renderHome();
+      try{ if(typeof refreshRankingBadges==='function') refreshRankingBadges(); if(typeof renderRanking==='function') renderRanking(); }catch(e){}
       try { if (typeof pageTitle !== 'undefined' && document.getElementById('wordsList')) renderWords(); } catch(e){}
     }
   } catch(e){ console.error('IDB hydrate error', e); }
