@@ -1651,7 +1651,11 @@ body.theme-dark .phrase-lookup-close{ color:#b2bec3; }
 .cs-mode-t{font-size:14px;font-weight:700;color:var(--dark);}
 .cs-mode-row.on .cs-mode-t{color:var(--primary);}
 .cs-mode-d{font-size:11px;color:var(--gray);line-height:1.5;margin-top:2px;}
-.cs-grouplist{display:flex;flex-wrap:wrap;gap:8px;}
+.cs-grouplist{display:flex;flex-wrap:wrap;gap:8px;max-height:168px;overflow-y:auto;
+  -webkit-overflow-scrolling:touch;overscroll-behavior:contain;
+  padding:2px 2px 4px;align-content:flex-start;}
+.cs-grouplist::-webkit-scrollbar{width:6px;}
+.cs-grouplist::-webkit-scrollbar-thumb{background:rgba(0,0,0,.18);border-radius:3px;}
 .cs-grp{display:inline-flex;align-items:center;gap:6px;padding:7px 11px;
   border:1px solid var(--border);border-radius:20px;font-size:13px;color:var(--dark);
   cursor:pointer;background:rgba(127,127,127,.05);}
@@ -1723,13 +1727,18 @@ body.theme-dark .phrase-lookup-close{ color:#b2bec3; }
         <div><div class="cs-mode-t">📅 词历背诵</div>
         <div class="cs-mode-d">从勾选范围里当前仍在词历窗口内的单词中挑选</div></div>
       </label>
+      <label class="cs-mode-row">
+        <input type="radio" name="csMode" value="all" onchange="onCsModeChange()">
+        <div><div class="cs-mode-t">🎲 随机背诵</div>
+        <div class="cs-mode-d">从第二步勾选范围的全部单词中完全随机挑选，不分未满级或词历</div></div>
+      </label>
     </div>
 
     <div class="cs-step">② 从哪些组中选（勾选，可多选）</div>
     <div class="cs-grouplist" id="csGroupList"></div>
     <div class="cs-hint" id="csGroupHint" style="margin-top:6px;">包含各分组、❤️ 收藏组、📦 未分类组；不勾任何组则默认全部。</div>
 
-    <div class="cs-step">③ 出题方式</div>
+    <div class="cs-step" id="csStepOrder">③ 出题方式</div>
     <div class="cs-order-rows" id="csOrderRows"></div>
 
     <div class="cs-step">④ 背诵数量</div>
@@ -3407,7 +3416,6 @@ function batchRowHTML(idx) {
       <option value="art.">art. 冠词</option>
     </select>
     <input class="br-cn" type="text" placeholder="中文，如 苹果；红苹果">
-    <input class="br-infl" type="text" placeholder="变式（可选）：如复数 apples / 过去式 went / 比较级 bigger">
     <button class="br-del" onclick="removeBatchRow(this)" title="删除该行">✕</button>
   </div>`;
 }
@@ -7579,9 +7587,10 @@ function confirmRandomScope(){
 
 
 /* ===== 选择背诵内容（新排版）：模式 → 勾选组 → 出题方式 → n 个 ===== */
-let csMode='nonmax';       // nonmax | history
-let csOrder='random';      // 未满级: random|level ; 词历: random|days
+let csMode='nonmax';       // nonmax | history | all
+let csOrder='random';      // 未满级: random|level ; 词历: random|days ; 随机背诵: 恒 random（跳过第三步）
 let csGroups=null;         // 勾选的组 key 集合；null 或空 = 全部
+let csGroupsUserTouched=false; // 用户是否手动勾过组：手动过后不再自动补齐
 function csGroupEntries(){
   const arr=[];
   (DB.groups||[]).forEach(g=>arr.push({key:'g:'+g.id,label:(g.icon||'📁')+' '+g.name,
@@ -7602,27 +7611,44 @@ function csGroupAllowed(w){
   return false;
 }
 function csPool(){
-  const base=csMode==='history'?getHistoryWords():getNonMaxWords();
+  const base=csMode==='all'?(DB.words||[]).slice():csMode==='history'?getHistoryWords():getNonMaxWords();
   return base.filter(csGroupAllowed);
+}
+function refreshCsGroupHint(){
+  const el=document.getElementById('csGroupHint');if(!el)return;
+  const es=csGroupEntries(),cur=csGroups?csGroups.size:0;
+  el.textContent=es.length
+    ? '包含各分组、❤️ 收藏组、📦 未分类组；已勾选 '+cur+' / '+es.length+' 个组，不勾任何组则默认全部。'
+    : '包含各分组、❤️ 收藏组、📦 未分类组；不勾任何组则默认全部。';
 }
 function renderCsGroupList(){
   const box=document.getElementById('csGroupList');if(!box)return;
   const es=csGroupEntries();
   if(csGroups===null)csGroups=new Set(es.map(e=>e.key));
   [...csGroups].forEach(k=>{if(!es.some(e=>e.key===k))csGroups.delete(k)});
+  // 数据异步到位（IndexedDB 晚于弹窗打开）时，若用户从未手动改过勾选，自动补齐为全勾，
+  // 避免出现「一个组都没勾」的空范围观感；手动勾过后完全尊重用户选择。
+  if(!csGroupsUserTouched && csGroups.size < es.length) csGroups=new Set(es.map(e=>e.key));
   box.innerHTML=es.length?es.map(e=>
     '<label class="cs-grp'+(csGroups.has(e.key)?' on':'')+'">'
     +'<input type="checkbox" class="cs-grp-chk" value="'+escapeHtmlAttr(e.key)+'" '+(csGroups.has(e.key)?'checked':'')+'>'
     +'<span>'+escapeHtml(e.label)+'</span><span class="cs-grp-n">'+e.words.length+' 词</span></label>').join('')
     :'<div class="cs-hint">还没有任何分组，默认从全部单词里选</div>';
+  refreshCsGroupHint();
   box.querySelectorAll('.cs-grp-chk').forEach(chk=>chk.addEventListener('change',()=>{
+    csGroupsUserTouched=true;
     if(chk.checked)csGroups.add(chk.value);else csGroups.delete(chk.value);
     const l=chk.closest('.cs-grp');if(l)l.classList.toggle('on',chk.checked);
-    updateCsTip();
+    refreshCsGroupHint();updateCsTip();
   }));
 }
 function renderCsOrder(){
-  const box=document.getElementById('csOrderRows');if(!box)return;
+  const box=document.getElementById('csOrderRows'),step=document.getElementById('csStepOrder');if(!box)return;
+  // 「随机背诵」跳过第三步，直接到第四步「背诵 n 个」
+  const skip=(csMode==='all');
+  if(step)step.style.display=skip?'none':'';
+  box.style.display=skip?'none':'';
+  if(skip){csOrder='random';box.innerHTML='';return;}
   const rows=csMode==='history'
     ? [{v:'random',t:'🎲 随机',d:'从候选单词中完全随机挑选 n 个'},
        {v:'days',t:'⏳ 按剩余天数',d:'词历剩余天数少的优先，赶在退出前再巩固一遍'}]
@@ -7642,12 +7668,12 @@ function updateCsTip(){
   if(nEl){const cur=parseInt(nEl.value,10)||window._csLastCount||Math.min(20,pool.length||1);
     nEl.value=Math.max(1,Math.min(cur,Math.max(1,pool.length)));
     nEl.max=Math.max(1,pool.length);nEl.placeholder='1 ~ '+Math.max(1,pool.length)}
-  if(tip)tip.textContent=(csMode==='history'?'词历候选 ':'未满级候选 ')+pool.length+' 个，最多取 '+pool.length+' 个';
+  if(tip)tip.textContent=(csMode==='all'?'范围内全部单词 ':csMode==='history'?'词历候选 ':'未满级候选 ')+pool.length+' 个，最多取 '+pool.length+' 个';
 }
 function onCsModeChange(){
   const r=document.querySelector('input[name=csMode]:checked');csMode=r?r.value:'nonmax';
   document.querySelectorAll('.cs-mode-row').forEach(l=>l.classList.toggle('on',l.querySelector('input').checked));
-  renderCsOrder();updateCsTip();
+  renderCsGroupList();renderCsOrder();updateCsTip();
 }
 function openCsScope(){
   renderCsGroupList();renderCsOrder();updateCsTip();
@@ -7660,7 +7686,7 @@ function confirmCsScope(){
   const err=document.getElementById('csErr');
   const pool0=csPool();
   if(!pool0.length){
-    if(err)err.textContent=csMode==='history'?'当前勾选范围内没有词历内的单词':'当前勾选范围内没有未满级单词';
+    if(err)err.textContent=csMode==='all'?'当前勾选范围内没有单词':csMode==='history'?'当前勾选范围内没有词历内的单词':'当前勾选范围内没有未满级单词';
     return;
   }
   const nEl=document.getElementById('csCount');
@@ -7671,7 +7697,7 @@ function confirmCsScope(){
   if(n>pool0.length)n=pool0.length;
   window._csLastCount=n;
   let pool;
-  if(csOrder==='level'){
+  if(csOrder==='level'&&csMode!=='all'){
     // 分层优先 + 层内随机（不放回）：熟练度低的先被抽到
     const buckets=[],sorted=pool0.slice().sort((a,b)=>getWordStudyCount(a)-getWordStudyCount(b));
     let i=0;
@@ -7683,7 +7709,7 @@ function confirmCsScope(){
       const b=buckets[bi],ri=Math.floor(Math.random()*b.length);
       picked.push(b[ri]);b.splice(ri,1);if(!b.length)bi++;}
     pool=picked;
-  }else if(csOrder==='days'){
+  }else if(csOrder==='days'&&csMode==='history'){
     pool=pool0.slice().sort((a,b)=>{
       const la=historyLeftDays(firstStudyTime(a)),lb=historyLeftDays(firstStudyTime(b));
       if(la!==lb)return la-lb;
@@ -8441,6 +8467,10 @@ idbGetRaw().then(function(str){
       renderHome();
       try{ if(typeof refreshRankingBadges==='function') refreshRankingBadges(); if(typeof renderRanking==='function') renderRanking(); }catch(e){}
       try { if (typeof pageTitle !== 'undefined' && document.getElementById('wordsList')) renderWords(); } catch(e){}
+      // 词库是 IndexedDB 异步读入的：若「选择背诵内容」弹窗此刻开着，补一次组勾选区渲染，
+      // 防止弹窗打开早于数据到位时第二步一直空白（随机背诵下尤其明显）。
+      try{ var _ms=document.getElementById('modalScope');
+        if(_ms && _ms.classList.contains('show')){ renderCsGroupList(); updateCsTip(); } }catch(e){}
     }
   } catch(e){ console.error('IDB hydrate error', e); }
 });
