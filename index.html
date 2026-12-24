@@ -1640,6 +1640,35 @@ body.theme-dark .phrase-lookup-close{ color:#b2bec3; }
 .hydrate-banner{margin:10px 0;padding:11px 14px;border-radius:10px;font-size:13px;
   background:#fff7e6;border:1px solid #ffd591;color:#874d00;}
 [data-theme="dark"] .hydrate-banner{background:#3a2b12;border-color:#7a5a1e;color:#ffd591;}
+/* ===== 选择背诵内容（新模式排版） ===== */
+.cs-step{font-size:12px;font-weight:700;color:var(--primary);margin:14px 0 7px;letter-spacing:.3px;}
+.cs-mode-rows,.cs-order-rows{display:flex;flex-direction:column;gap:8px;}
+.cs-mode-row,.cs-order{display:flex;align-items:flex-start;gap:9px;padding:10px 12px;
+  border:1px solid var(--border);border-radius:12px;background:rgba(127,127,127,.05);cursor:pointer;}
+.cs-mode-row.on,.cs-order.on{border-color:var(--primary);background:rgba(67,97,238,.09);}
+.cs-mode-row input,.cs-order input,.cs-grp input{accent-color:var(--primary);margin:0;flex:0 0 auto;}
+.cs-mode-row input{width:17px;height:17px;margin-top:3px;}
+.cs-mode-t{font-size:14px;font-weight:700;color:var(--dark);}
+.cs-mode-row.on .cs-mode-t{color:var(--primary);}
+.cs-mode-d{font-size:11px;color:var(--gray);line-height:1.5;margin-top:2px;}
+.cs-grouplist{display:flex;flex-wrap:wrap;gap:8px;}
+.cs-grp{display:inline-flex;align-items:center;gap:6px;padding:7px 11px;
+  border:1px solid var(--border);border-radius:20px;font-size:13px;color:var(--dark);
+  cursor:pointer;background:rgba(127,127,127,.05);}
+.cs-grp.on{border-color:var(--primary);background:rgba(67,97,238,.1);color:var(--primary);}
+.cs-grp input{width:15px;height:15px;}
+.cs-grp-n{font-size:11px;opacity:.7;}
+.cs-hint{font-size:11px;color:var(--gray);line-height:1.5;}
+.cs-order{align-items:center;flex-wrap:wrap;}
+.cs-order input{width:16px;height:16px;}
+.cs-order-t{font-size:13px;font-weight:600;color:var(--dark);}
+.cs-order-d{font-size:11px;color:var(--gray);flex:1 1 100%;padding-left:25px;line-height:1.5;}
+.cs-count-row{display:flex;align-items:center;justify-content:space-between;gap:10px;}
+.cs-count-row label{font-size:13px;color:var(--dark);}
+.cs-count-row input{width:100px;padding:8px 10px;border:1px solid var(--border);
+  border-radius:9px;font-size:14px;background:#fff;color:var(--dark);outline:none;}
+.cs-count-note{font-size:11px;color:var(--gray);margin-top:4px;}
+.cs-err{color:#e74c3c;font-size:12px;margin-top:8px;min-height:1.3em;}
 </style>
 <div id="wordsList"></div>
   </div>
@@ -1676,26 +1705,42 @@ body.theme-dark .phrase-lookup-close{ color:#b2bec3; }
 </div>
 
 
-<!-- 背诵范围选择弹窗：先选分组过滤，再勾选具体单词 -->
+<!-- 选择背诵内容：选择背诵模式 → 勾选组 → 出题方式 → 背诵 n 个 -->
 <div class="modal-overlay" id="modalScope">
-  <div class="modal-content modal-scope">
+  <div class="modal-content" style="max-width:520px;">
     <button class="modal-close" onclick="closeScopeModal()">✕</button>
     <div class="modal-title">📚 选择背诵内容</div>
-    <p style="font-size:12px;color:var(--gray);margin:-4px 0 10px;">勾选分组即可选中该组全部单词，也可展开分组逐词勾选。勾到的即为本次背诵内容。</p>
-    <div class="scope-toolbar">
-      <label class="selbar">
-        <input type="checkbox" id="scopeSelAll">
-        <span>全选所有单词</span>
+
+    <div class="cs-step">① 选择背诵模式</div>
+    <div class="cs-mode-rows">
+      <label class="cs-mode-row on">
+        <input type="radio" name="csMode" value="nonmax" checked onchange="onCsModeChange()">
+        <div><div class="cs-mode-t">⭐ 未满级单词背诵</div>
+        <div class="cs-mode-d">从勾选范围里未满级（7 级以下）的单词中挑选</div></div>
       </label>
-      <button class="btn btn-sm btn-outline" id="scopeSelNonMax" onclick="openRandomScopeModal()" title="从未满级单词中随机抽取指定数量进行背诵">⭐ 未满级单词背诵</button>
-      <button class="btn btn-sm btn-outline" id="scopeSelHistory" onclick="openHistoryScopeModal()" title="从当前词历中的单词里挑选指定数量进行背诵">📅 背诵词历</button>
-      <button class="btn btn-sm btn-outline" onclick="expandAllScopeGroups(true)">展开全部</button>
-      <button class="btn btn-sm btn-outline" onclick="expandAllScopeGroups(false)">折叠全部</button>
+      <label class="cs-mode-row">
+        <input type="radio" name="csMode" value="history" onchange="onCsModeChange()">
+        <div><div class="cs-mode-t">📅 词历背诵</div>
+        <div class="cs-mode-d">从勾选范围里当前仍在词历窗口内的单词中挑选</div></div>
+      </label>
     </div>
-    <div class="scope-grouplist" id="scopeGroupList"></div>
-    <div class="scope-summary" id="scopeSummary"></div>
+
+    <div class="cs-step">② 从哪些组中选（勾选，可多选）</div>
+    <div class="cs-grouplist" id="csGroupList"></div>
+    <div class="cs-hint" id="csGroupHint" style="margin-top:6px;">包含各分组、❤️ 收藏组、📦 未分类组；不勾任何组则默认全部。</div>
+
+    <div class="cs-step">③ 出题方式</div>
+    <div class="cs-order-rows" id="csOrderRows"></div>
+
+    <div class="cs-step">④ 背诵数量</div>
+    <div class="cs-count-row">
+      <label for="csCount">背诵 n 个</label>
+      <input type="number" id="csCount" min="1" step="1" placeholder="1 ~ 20">
+    </div>
+    <div class="cs-count-note" id="csMaxTip"></div>
+    <div class="cs-err" id="csErr"></div>
     <div style="display:flex;gap:10px;margin-top:14px;">
-      <button class="btn btn-primary btn-block" onclick="confirmScopeAndStart()">开始背诵（已选 <span id="scopeSelCount3">0</span> 个）</button>
+      <button class="btn btn-primary btn-block" onclick="confirmCsScope()">开始背诵</button>
       <button class="btn btn-outline" onclick="closeScopeModal()">取消</button>
     </div>
   </div>
@@ -7006,12 +7051,8 @@ function refreshScopeRangeDesc(){
 }
 // 打开范围选择弹窗
 function openScopeModal(){
-  // 默认折叠全部：首次打开该分组列表时记录为「折叠」
-  if(!window._scopeGroupCollapsed) window._scopeGroupCollapsed = {};
-  // 重要：每次打开都重新渲染，但 _studyScope 保持不变（不清空），用户上次勾选保留
-  renderScopeGroupSel();
-  renderScopeWordList();
-  document.getElementById('modalScope').classList.add('show');
+  // 新排版：选择背诵模式 → 勾选组 → 出题方式 → 背诵 n 个
+  openCsScope();
 }
 function closeScopeModal(){
   document.getElementById('modalScope').classList.remove('show');
@@ -7291,6 +7332,10 @@ function historyScopeStartTs(w){
 }
 
 function openHistoryScopeModal(){
+  // 兼容旧入口：切到「词历背诵」模式并打开新排版弹窗
+  csMode='history';
+  const hm=document.querySelector('input[name=csMode][value=history]');if(hm)hm.checked=true;
+  openCsScope();onCsModeChange();return;
   const list = getHistoryWords();
   const totalEl = document.getElementById('hsTotal');
   const maxTip  = document.getElementById('hsMaxTip');
@@ -7399,6 +7444,10 @@ function saveHistoryScopePref(mode){
 
 // 打开随机抽取弹窗
 function openRandomScopeModal(){
+  // 兼容旧入口：切到「未满级单词背诵」模式并打开新排版弹窗
+  csMode='nonmax';
+  const nm=document.querySelector('input[name=csMode][value=nonmax]');if(nm)nm.checked=true;
+  openCsScope();onCsModeChange();return;
   const nonMax = getNonMaxWords();
   const totalEl = document.getElementById('rsTotalNonMax');
   const maxTip = document.getElementById('rsMaxTip');
@@ -7528,6 +7577,133 @@ function confirmRandomScope(){
   if(typeof startStudy === 'function') startStudy();
 }
 
+
+/* ===== 选择背诵内容（新排版）：模式 → 勾选组 → 出题方式 → n 个 ===== */
+let csMode='nonmax';       // nonmax | history
+let csOrder='random';      // 未满级: random|level ; 词历: random|days
+let csGroups=null;         // 勾选的组 key 集合；null 或空 = 全部
+function csGroupEntries(){
+  const arr=[];
+  (DB.groups||[]).forEach(g=>arr.push({key:'g:'+g.id,label:(g.icon||'📁')+' '+g.name,
+    words:DB.words.filter(w=>wordInGroup(w,g.id))}));
+  const noGroupWords=DB.words.filter(w=>!getWordGroupIds(w).length||!getWordGroupIds(w)[0]);
+  if(noGroupWords.length)arr.push({key:'__nogroup__',label:'📦 未分类',words:noGroupWords});
+  const favWords=DB.words.filter(w=>w.fav);
+  if(favWords.length)arr.push({key:'__fav__',label:'❤️ 收藏',words:favWords});
+  return arr;
+}
+function csGroupAllowed(w){
+  if(!csGroups||csGroups.size===0)return true;
+  for(const k of csGroups){
+    if(k==='__fav__'&&w.fav)return true;
+    if(k==='__nogroup__'&&(!getWordGroupIds(w).length||!getWordGroupIds(w)[0]))return true;
+    if(k.indexOf('g:')===0&&wordInGroup(w,k.slice(2)))return true;
+  }
+  return false;
+}
+function csPool(){
+  const base=csMode==='history'?getHistoryWords():getNonMaxWords();
+  return base.filter(csGroupAllowed);
+}
+function renderCsGroupList(){
+  const box=document.getElementById('csGroupList');if(!box)return;
+  const es=csGroupEntries();
+  if(csGroups===null)csGroups=new Set(es.map(e=>e.key));
+  [...csGroups].forEach(k=>{if(!es.some(e=>e.key===k))csGroups.delete(k)});
+  box.innerHTML=es.length?es.map(e=>
+    '<label class="cs-grp'+(csGroups.has(e.key)?' on':'')+'">'
+    +'<input type="checkbox" class="cs-grp-chk" value="'+escapeHtmlAttr(e.key)+'" '+(csGroups.has(e.key)?'checked':'')+'>'
+    +'<span>'+escapeHtml(e.label)+'</span><span class="cs-grp-n">'+e.words.length+' 词</span></label>').join('')
+    :'<div class="cs-hint">还没有任何分组，默认从全部单词里选</div>';
+  box.querySelectorAll('.cs-grp-chk').forEach(chk=>chk.addEventListener('change',()=>{
+    if(chk.checked)csGroups.add(chk.value);else csGroups.delete(chk.value);
+    const l=chk.closest('.cs-grp');if(l)l.classList.toggle('on',chk.checked);
+    updateCsTip();
+  }));
+}
+function renderCsOrder(){
+  const box=document.getElementById('csOrderRows');if(!box)return;
+  const rows=csMode==='history'
+    ? [{v:'random',t:'🎲 随机',d:'从候选单词中完全随机挑选 n 个'},
+       {v:'days',t:'⏳ 按剩余天数',d:'词历剩余天数少的优先，赶在退出前再巩固一遍'}]
+    : [{v:'random',t:'🎲 随机',d:'从未满级单词中完全随机挑选 n 个'},
+       {v:'level',t:'📉 按熟练度',d:'熟练度低的优先，同档随机、不会重复抽到同一个词'}];
+  if(!rows.some(r=>r.v===csOrder))csOrder='random';
+  box.innerHTML=rows.map(r=>'<label class="cs-order'+(csOrder===r.v?' on':'')+'">'
+    +'<input type="radio" name="csOrder" value="'+r.v+'" '+(csOrder===r.v?'checked':'')+'>'
+    +'<span class="cs-order-t">'+r.t+'</span><span class="cs-order-d">'+r.d+'</span></label>').join('');
+  box.querySelectorAll('input[name=csOrder]').forEach(r=>r.addEventListener('change',()=>{
+    if(r.checked)csOrder=r.value;
+    box.querySelectorAll('.cs-order').forEach(l=>l.classList.toggle('on',l.querySelector('input').checked));
+  }));
+}
+function updateCsTip(){
+  const pool=csPool(),nEl=document.getElementById('csCount'),tip=document.getElementById('csMaxTip');
+  if(nEl){const cur=parseInt(nEl.value,10)||window._csLastCount||Math.min(20,pool.length||1);
+    nEl.value=Math.max(1,Math.min(cur,Math.max(1,pool.length)));
+    nEl.max=Math.max(1,pool.length);nEl.placeholder='1 ~ '+Math.max(1,pool.length)}
+  if(tip)tip.textContent=(csMode==='history'?'词历候选 ':'未满级候选 ')+pool.length+' 个，最多取 '+pool.length+' 个';
+}
+function onCsModeChange(){
+  const r=document.querySelector('input[name=csMode]:checked');csMode=r?r.value:'nonmax';
+  document.querySelectorAll('.cs-mode-row').forEach(l=>l.classList.toggle('on',l.querySelector('input').checked));
+  renderCsOrder();updateCsTip();
+}
+function openCsScope(){
+  renderCsGroupList();renderCsOrder();updateCsTip();
+  const err=document.getElementById('csErr');if(err)err.textContent='';
+  const m=document.querySelector('input[name=csMode][value="'+csMode+'"]');if(m)m.checked=true;
+  document.querySelectorAll('.cs-mode-row').forEach(l=>l.classList.toggle('on',l.querySelector('input').checked));
+  document.getElementById('modalScope').classList.add('show');
+}
+function confirmCsScope(){
+  const err=document.getElementById('csErr');
+  const pool0=csPool();
+  if(!pool0.length){
+    if(err)err.textContent=csMode==='history'?'当前勾选范围内没有词历内的单词':'当前勾选范围内没有未满级单词';
+    return;
+  }
+  const nEl=document.getElementById('csCount');
+  let n=parseInt(String(nEl?nEl.value:'').trim(),10);
+  if(!isFinite(n)||n<=0||Math.floor(n)!==n){
+    if(err)err.textContent='请输入一个正整数（1 ~ '+pool0.length+'）';return;
+  }
+  if(n>pool0.length)n=pool0.length;
+  window._csLastCount=n;
+  let pool;
+  if(csOrder==='level'){
+    // 分层优先 + 层内随机（不放回）：熟练度低的先被抽到
+    const buckets=[],sorted=pool0.slice().sort((a,b)=>getWordStudyCount(a)-getWordStudyCount(b));
+    let i=0;
+    while(i<sorted.length){let j=i+1;
+      while(j<sorted.length&&getWordStudyCount(sorted[j])===getWordStudyCount(sorted[i]))j++;
+      buckets.push(shuffleArr(sorted.slice(i,j)));i=j;}
+    const picked=[];let bi=0,guard=pool0.length+n;
+    while(picked.length<n&&bi<buckets.length&&guard-->0){
+      const b=buckets[bi],ri=Math.floor(Math.random()*b.length);
+      picked.push(b[ri]);b.splice(ri,1);if(!b.length)bi++;}
+    pool=picked;
+  }else if(csOrder==='days'){
+    pool=pool0.slice().sort((a,b)=>{
+      const la=historyLeftDays(firstStudyTime(a)),lb=historyLeftDays(firstStudyTime(b));
+      if(la!==lb)return la-lb;
+      const ta=historyEnterTs(a),tb=historyEnterTs(b);
+      if(ta!==tb)return ta-tb;
+      return String(a.id).localeCompare(String(b.id));
+    }).slice(0,n);
+  }else pool=shuffleArr(pool0).slice(0,n);
+  const set=getScopeSet();set.clear();pool.forEach(w=>set.add(String(w.id)));
+  window._studyScope=set;window._scopeMode=true;
+  closeScopeModal();
+  // 抽取结果固定走乱序，避免 startStudy 的出题顺序重排
+  studyOrderMode='shuffle';
+  const sh=document.getElementById('orderShuffle'),sq=document.getElementById('orderSeq'),lv=document.getElementById('orderLevel');
+  if(sh)sh.classList.add('active');if(sq)sq.classList.remove('active');if(lv)lv.classList.remove('active');
+  try{localStorage.setItem('wordAppOrder','shuffle')}catch(e){}
+  if(err)err.textContent='';
+  refreshScopeRangeDesc();
+  switchPage('study',document.querySelector('.bottom-nav button[data-page="study"]'));
+}
 
 // ===== 批量删除 =====
 
@@ -8275,84 +8451,6 @@ idbGetRaw().then(function(str){
 })();
 
 </script>
-
-<!-- ===== 背诵词历 · 词历单词抽取弹窗 ===== -->
-<div class="modal-overlay" id="historyScopeModal">
-  <div class="modal-content" style="max-width:440px; border-radius:20px 20px 0 0;">
-    <button class="modal-close" onclick="closeHistoryScopeModal()">×</button>
-    <div class="modal-title" style="font-size:17px; padding-right:32px;">📅 背诵词历</div>
-    <div style="font-size:13px; color:var(--gray); margin:6px 0 12px;">
-      当前词历中有 <span id="hsTotal">0</span> 个单词（首次背诵起 7 天内，续期已计入），从中挑一部分来背。
-    </div>
-    <div class="rs-mode-rows">
-      <label class="rs-mode-row">
-        <input type="radio" name="hsMode" value="new">
-        <div class="rs-mode-body">
-          <div class="rs-mode-title">🕒 新进在前</div>
-          <div class="rs-mode-desc">按进入词历的日期从新到旧取 n 个，同一天进入的随机打散。适合先背刚加进来的生词。</div>
-        </div>
-      </label>
-      <label class="rs-mode-row">
-        <input type="radio" name="hsMode" value="expiring">
-        <div class="rs-mode-body">
-          <div class="rs-mode-title">⏳ 快到期在前</div>
-          <div class="rs-mode-desc">按进入日期从旧到新取前 n 个，最先把到期的词排在前。适合赶在退出前再巩固一遍。</div>
-        </div>
-      </label>
-    </div>
-    <div class="rs-count-wrap">
-      <div class="rs-count-row">
-        <label for="hsCount">抽取数量 n</label>
-        <input type="number" id="hsCount" min="1" step="1" placeholder="1 ~ 0">
-      </div>
-      <div class="rs-count-note"><span id="hsMaxTip">词历共 0 个</span></div>
-    </div>
-    <div class="rs-err" id="hsErr"></div>
-    <div style="display:flex; gap:10px; margin-top:16px;">
-      <button class="btn btn-primary btn-block" onclick="confirmHistoryScope()">确认开始背诵</button>
-      <button class="btn btn-outline btn-block" onclick="closeHistoryScopeModal()">取消</button>
-    </div>
-  </div>
-</div>
-
-<!-- ===== 未满级单词 · 随机抽取弹窗 ===== -->
-<div class="modal-overlay" id="randomScopeModal">
-  <div class="modal-content" style="max-width:440px; border-radius:20px 20px 0 0;">
-    <button class="modal-close" onclick="closeRandomScopeModal()">×</button>
-    <div class="modal-title" style="font-size:17px; padding-right:32px;">🎲 未满级单词 · 随机抽取</div>
-    <div style="font-size:13px; color:var(--gray); margin:6px 0 12px;">
-      当前共有 <span id="rsTotalNonMax">0</span> 个未满级单词，从中挑选一部分来背。
-    </div>
-    <div class="rs-mode-rows">
-      <label class="rs-mode-row">
-        <input type="radio" name="rsMode" value="random" checked>
-        <div class="rs-mode-body">
-          <div class="rs-mode-title">🎲 随机背诵 n 个</div>
-          <div class="rs-mode-desc">从所有未满级单词中完全随机挑选 n 个，抽到哪个算哪个。</div>
-        </div>
-      </label>
-      <label class="rs-mode-row">
-        <input type="radio" name="rsMode" value="level">
-        <div class="rs-mode-body">
-          <div class="rs-mode-title">📉 按熟练度随机背诵 n 个</div>
-          <div class="rs-mode-desc">加权随机抽取且不放回：背诵次数越少被选中的概率越高，全程随机、不会重复抽到同一个词。</div>
-        </div>
-      </label>
-    </div>
-    <div class="rs-count-wrap">
-      <div class="rs-count-row">
-        <label for="rsCount">抽取数量 n</label>
-        <input type="number" id="rsCount" min="1" step="1" placeholder="1 ~ 0">
-      </div>
-      <div class="rs-count-note"><span id="rsMaxTip">最多 0 个</span></div>
-    </div>
-    <div class="rs-err" id="rsErr"></div>
-    <div style="display:flex; gap:10px; margin-top:16px;">
-      <button class="btn btn-primary btn-block" onclick="confirmRandomScope()">确认开始背诵</button>
-      <button class="btn btn-outline btn-block" onclick="closeRandomScopeModal()">取消</button>
-    </div>
-  </div>
-</div>
 
 <!-- 旧的「查读音」弹窗(#modalLookup) HTML 及其整段脚本已彻底删除：
      原第 7333-7704 行共 372 行（弹窗容器 7333-7347 + 脚本 7348-7704）。
