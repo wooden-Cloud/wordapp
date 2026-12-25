@@ -9472,37 +9472,88 @@ idbGetRaw().then(function(str){
     return JSON.parse(s);
   }
   var LK_AI_POS=['n.','v.','adj.','adv.','prep.','conj.','pron.','num.','art.','int.','abbr.'];
-  function lkWriteCn(cn, pos){
-    var box=document.querySelector('#posList .pos-meaning');
-    if(!box){
-      try{ if(typeof addPosBlock==='function') addPosBlock(); }catch(e){}
-      box=document.querySelector('#posList .pos-meaning');
+  /* 按词性分块写入：每组释义只落到它自己词性的块里，绝不合并到第一个（名词）块 */
+  function lkWriteCnItems(items){
+    var written=0;
+    function clearUsed(){
+      Array.prototype.forEach.call(document.querySelectorAll('#posList .pos-block'), function(b){
+        try{ if(b.dataset) delete b.dataset._lkUsed; }catch(e){}
+      });
     }
-    if(!box){ toast('未找到词性释义栏，AI 化简结果未填入'); return false; }
-    var sel=box.closest('.pos-block') ? box.closest('.pos-block').querySelector('select') : null;
-    var wanted=pos || lkDefPos();
-    if(sel && wanted && !sel.value){
-      sel.value=wanted;
-      try{ if(typeof onPosChange==='function') onPosChange(sel.closest('.pos-block').id.replace('posblock-',''), wanted); }catch(e){}
-    }
-    box.value=String(cn||'').trim();
+    try{
+      (items||[]).forEach(function(it){
+        var cn=String((it&&it.cn)||'').trim(); if(!cn) return;
+        var pos=String((it&&it.pos)||'').trim();
+        var blocks=Array.prototype.slice.call(document.querySelectorAll('#posList .pos-block'));
+        var target=null, i, sel, box;
+        if(pos){
+          for(i=0;i<blocks.length;i++){
+            sel=blocks[i].querySelector('select');
+            if(sel && sel.value===pos && !(blocks[i].dataset&&blocks[i].dataset._lkUsed)){ target=blocks[i]; break; }
+          }
+        }
+        if(!target){
+          for(i=0;i<blocks.length;i++){
+            sel=blocks[i].querySelector('select'); box=blocks[i].querySelector('.pos-meaning');
+            if(!(blocks[i].dataset&&blocks[i].dataset._lkUsed) && sel && !sel.value && box && !String(box.value||'').trim()){ target=blocks[i]; break; }
+          }
+        }
+        if(!target){
+          try{ if(typeof addPosBlock==='function') addPosBlock(); }catch(e){}
+          var all=document.querySelectorAll('#posList .pos-block');
+          target=all[all.length-1]||null;
+        }
+        if(!target){ toast('未找到词性释义栏，部分 AI 化简结果未填入'); return; }
+        try{ if(target.dataset) target.dataset._lkUsed='1'; }catch(e){}
+        sel=target.querySelector('select');
+        if(sel && pos && !sel.value){
+          sel.value=pos;
+          try{ if(typeof onPosChange==='function') onPosChange(target.id.replace('posblock-',''), pos); }catch(e){}
+        }
+        box=target.querySelector('.pos-meaning');
+        if(box){ box.value=cn; written++; }
+      });
+    }finally{ clearUsed(); }
     try{ if(typeof onFormChange==='function') onFormChange(); }catch(e){}
-    return true;
+    return written;
+  }
+  /* 英文释义按其自带的词性前缀分组，避免不同词性的释义被合并 */
+  var LK_DEF_POS={'noun':'n.','n':'n.','verb':'v.','v':'v.','vt':'v.','vi':'v.','adjective':'adj.','adj':'adj.',
+    'adverb':'adv.','adv':'adv.','preposition':'prep.','prep':'prep.','conjunction':'conj.','conj':'conj.',
+    'pronoun':'pron.','pron':'pron.','numeral':'num.','num':'num.','article':'art.','art':'art.',
+    'interjection':'int.','int':'int.','abbreviation':'abbr.','abbr':'abbr.'};
+  function lkGroupDefsByPos(defs){
+    var groups=[], idx={};
+    (defs||[]).forEach(function(d){
+      var t=String(d||'');
+      var m=/^\s*([A-Za-z]{1,12})\.\s*/.exec(t);
+      var raw=m ? m[1].toLowerCase() : '';
+      var pos=raw ? (LK_DEF_POS[raw]||'') : '';
+      var key=pos || ('_'+(m?m[1]:'unknown'));
+      if(!(key in idx)){ idx[key]=groups.length; groups.push({pos:pos, defs:[]}); }
+      groups[idx[key]].defs.push(t);
+    });
+    return groups;
   }
   function lkAiSimplifyRun(defs, word, cb){
     var url=lkAiCfg();
     if(!url){ cb(new Error('尚未设置 Worker 地址')); return; }
     var api=/\/ai\/?$/i.test(url) ? url : (url+'/');
-    var list=(defs||[]).map(function(d,i){ return (i+1)+'. '+String(d||''); }).join('\n');
-    var prompt='你是英语词典助手。下面是词典抓取的英文释义，往往很长、带解释性长句或例子。\n'
-      +'任务：把它们【化简压缩】成一条尽量简短的中文释义，只保留最核心的词义，删掉解释性长句、例子、限定细节；多个义项用中文分号「；」分隔，总长度尽量不超过 20 个汉字，越短越好。\n'
-      +'同时判断词性，只能从 n. / v. / adj. / adv. / prep. / conj. / pron. / num. / art. / int. / abbr. 里选一个（不确定就留空字符串）。\n'
-      +'只输出 JSON：{"pos":"n.","cn":"简短中文释义"}，不要解释、不要 markdown 代码块。\n'
-      +'单词：'+(word||'')+'\n英文释义：\n'+list;
+    var groups=lkGroupDefsByPos(defs);
+    var groupText=groups.map(function(g,i){
+      return '第'+(i+1)+'组（词性 '+(g.pos||'未知')+'）：\n'
+        + g.defs.map(function(d,j){ return (j+1)+'. '+d; }).join('\n');
+    }).join('\n');
+    var prompt='你是英语词典助手。下面是词典抓取的英文释义，往往很长、带解释性长句或例子，已按词性分成若干组。\n'
+      +'任务：对【每一组分别】化简压缩成一条尽量简短的中文释义，只保留最核心的词义，删掉解释性长句、例子、限定细节；组内多个义项用中文分号「；」分隔，每条总长度尽量不超过 20 个汉字，越短越好。\n'
+      +'严禁把不同词性组的释义合并成一条，也严禁把某一组的释义写到别的词性下。\n'
+      +'每组只输出一条，数量与顺序必须与输入分组完全一致；pos 用该组标注的词性（标注「未知」时自己判断，只能从 n. / v. / adj. / adv. / prep. / conj. / pron. / num. / art. / int. / abbr. 里选，不确定留空字符串）。\n'
+      +'只输出 JSON：{"items":[{"pos":"n.","cn":"简短中文"},{"pos":"v.","cn":"简短中文"}]}，不要解释、不要 markdown 代码块。\n'
+      +'单词：'+(word||'')+'\n'+groupText;
     var ctrl=(typeof AbortController!=='undefined') ? new AbortController() : null;
     var timer=setTimeout(function(){ if(ctrl) ctrl.abort(); },30000);
     fetch(api,{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({messages:[{role:'user',content:prompt}],temperature:0.2,max_tokens:256}),
+      body:JSON.stringify({messages:[{role:'user',content:prompt}],temperature:0.2,max_tokens:512}),
       signal:ctrl?ctrl.signal:undefined})
     .then(function(r){ return r.text().then(function(txt){
       var d=null; try{ d=JSON.parse(txt); }catch(e){}
@@ -9512,11 +9563,21 @@ idbGetRaw().then(function(str){
     });})
     .then(function(txt){
       clearTimeout(timer);
-      var o=lkParseObj(txt), cn=String((o&&o.cn)||'').trim();
-      if(!cn) throw new Error('AI 未返回中文释义');
-      var raw=String((o&&o.pos)||'').trim(), pos=raw ? (raw.replace(/\.$/,'')+'.') : '';
-      if(LK_AI_POS.indexOf(pos)<0) pos='';
-      cb(null, cn, pos);
+      var o=lkParseObj(txt), arr=null;
+      if(o && Object.prototype.toString.call(o.items)==='[object Array]') arr=o.items;
+      else if(o && o.cn!==undefined) arr=[o];   // 兼容旧版单条返回
+      var items=[];
+      (arr||[]).forEach(function(it,i){
+        var g=groups[i]; if(!g) return;   // 只认与分组对齐的项，AI 多返回的不写入
+        var cn=String((it&&it.cn)||'').trim(); if(!cn) return;
+        var raw=String((it&&it.pos)||'').trim(), pos=raw ? (raw.replace(/\.$/,'')+'.') : '';
+        if(LK_AI_POS.indexOf(pos)<0) pos='';
+        if(g.pos) pos=g.pos;   // 以本组标注词性为准，防 AI 串词性
+        else if(!pos) pos=g.pos;
+        items.push({pos:pos, cn:splitCnPos(cn).cn || cn});
+      });
+      if(!items.length) throw new Error('AI 未返回可写入的中文释义');
+      cb(null, items);
     })['catch'](function(e){
       clearTimeout(timer);
       cb(new Error((e&&e.name==='AbortError') ? '请求超时（30 秒）' : ((e&&e.message)||'网络错误')));
@@ -9631,12 +9692,12 @@ idbGetRaw().then(function(str){
         if(!_defs.length){ toast('请先点选至少一条英文释义，再点确认添加'); return true; }
         var _btn=$('lkAdd');
         if(_btn){ _btn.dataset._lkT=_btn.textContent; _btn.disabled=true; _btn.textContent='⏳ AI 化简中…'; }
-        lkAiSimplifyRun(_defs, cur.word||'', function(err, cn, pos){
+        lkAiSimplifyRun(_defs, cur.word||'', function(err, items){
           var b=$('lkAdd');
           if(b){ b.disabled=false; b.textContent=b.dataset._lkT||'确认添加到词库'; }
           if(err){ toast('AI 化简失败：'+err.message+'；可关闭开关按原方式写入备注'); return; }
-          var sp2=splitCnPos(cn);
-          if(lkWriteCn(sp2.cn, sp2.pos||pos)) toast('✨ 已化简并写入中文释义：'+sp2.cn);
+          var n=lkWriteCnItems(items);
+          toast('✨ 已化简并写入中文释义（'+n+' 个词性）');
           close();
         });
         return true;
