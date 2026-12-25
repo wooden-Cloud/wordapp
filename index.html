@@ -8536,12 +8536,12 @@ idbGetRaw().then(function(str){
 ;(function(){
   'use strict';
   var LS_CACHE='lookup_cache_v2', LS_REC='lookup_recent_v1', LS_TR='def_trans_cache_v1', LS_OPT='lookup_opt_v1';
-  var cache={}, recent=[], trCache={}, opt={trDef:false, trEx:false};
+  var cache={}, recent=[], trCache={}, opt={trDef:false, trEx:false, aiSimplify:false};
   var lkHist=[];
   try{ cache=JSON.parse(localStorage.getItem(LS_CACHE)||'{}')||{}; }catch(e){ cache={}; }
   try{ recent=JSON.parse(localStorage.getItem(LS_REC)||'[]')||[]; }catch(e){ recent=[]; }
   try{ trCache=JSON.parse(localStorage.getItem(LS_TR)||'{}')||{}; }catch(e){ trCache={}; }
-  try{ var _o=JSON.parse(localStorage.getItem(LS_OPT)||'{}')||{}; opt.trDef=!!_o.trDef; opt.trEx=!!_o.trEx; }catch(e){}
+  try{ var _o=JSON.parse(localStorage.getItem(LS_OPT)||'{}')||{}; opt.trDef=!!_o.trDef; opt.trEx=!!_o.trEx; opt.aiSimplify=!!_o.aiSimplify; }catch(e){}
   function saveCache(){ try{ localStorage.setItem(LS_CACHE, JSON.stringify(cache)); }catch(e){} }
   function saveRecent(){ try{ localStorage.setItem(LS_REC, JSON.stringify(recent.slice(0,50))); }catch(e){} }
   function saveTr(){ try{ localStorage.setItem(LS_TR, JSON.stringify(trCache)); }catch(e){} }
@@ -9195,6 +9195,7 @@ idbGetRaw().then(function(str){
     if(cur.defs && cur.defs.length){
       var _defSel=defSelected();
       h+='<div style="margin-top:6px;"><div style="font-size:11px; color:#999;">英文释义'+(opt.trDef?'（翻译后逐行显示）':'（仅原文写入备注）')+' · 点击白框选中（'+(defPickTouched()?('已选 '+_defSel.length+' 条'):(defPickWantAll()?'已全选':'未选中'))+'）</div>';
+      h+='<label style="display:flex; align-items:flex-start; gap:5px; font-size:12px; color:var(--primary); cursor:pointer; margin:5px 0 2px; line-height:1.5;"><input type="checkbox" id="lkAiSimplify" style="margin-top:2px;" '+(opt.aiSimplify?'checked':'')+'> <span>✨ AI 化简成简短中文释义（写入中文释义栏，不再写入备注）</span></label>';
       cur.defs.forEach(function(d,i){
         var _dk='d'+i, _don=_defSel.indexOf(_dk)>=0;
         h+='<div class="lk-def-item" data-k="'+_dk+'" style="margin:5px 0; padding:8px 10px; border-radius:8px; cursor:pointer; border:1px solid '+(_don?'var(--primary)':'var(--border)')+'; background:'+(_don?'rgba(67,97,238,0.10)':'#fff')+';">'+
@@ -9243,6 +9244,15 @@ idbGetRaw().then(function(str){
     }
     if(cur.audio && $('lkSpeak')){
       $('lkSpeak').onclick=function(){ try{ new Audio(cur.audio).play(); }catch(e){} };
+    }
+    if($('lkAiSimplify')){
+      $('lkAiSimplify').onchange=function(){
+        opt.aiSimplify=!!this.checked; saveOpt();
+        if(opt.aiSimplify){
+          if(!lkAiCfg()) toast('尚未设置 Worker 地址，请到「⚙️ 设置 → AI 补全」填写');
+          else setTip('已开启：选中的英文释义由 AI 化简后写入中文释义栏');
+        } else setTip('已关闭：选中的英文释义照旧写入备注');
+      };
     }
     var picks=[
       {k:'phonetic', label:'音标', ok:!!cur.ph},
@@ -9449,8 +9459,101 @@ idbGetRaw().then(function(str){
     }
   }
 
+  /* ===== 英文释义 → AI 化简成简短中文释义，写入中文释义栏 ===== */
+  function lkAiCfg(){
+    var u=''; try{ u=(localStorage.getItem('ai_proxy_url_v1')||'').trim(); }catch(e){}
+    if(u && !/^https?:\/\//i.test(u)) u='https://'+u;
+    return String(u||'').replace(/\/+$/,'');
+  }
+  function lkParseObj(t){
+    var s=String(t||'').trim().replace(/^```(?:json)?\s*/i,'').replace(/```\s*$/,'').trim();
+    var a=s.indexOf('{'), b=s.lastIndexOf('}');
+    if(a>=0 && b>a) s=s.slice(a,b+1);
+    return JSON.parse(s);
+  }
+  var LK_AI_POS=['n.','v.','adj.','adv.','prep.','conj.','pron.','num.','art.','int.','abbr.'];
+  function lkWriteCn(cn, pos){
+    var box=document.querySelector('#posList .pos-meaning');
+    if(!box){
+      try{ if(typeof addPosBlock==='function') addPosBlock(); }catch(e){}
+      box=document.querySelector('#posList .pos-meaning');
+    }
+    if(!box){ toast('未找到词性释义栏，AI 化简结果未填入'); return false; }
+    var sel=box.closest('.pos-block') ? box.closest('.pos-block').querySelector('select') : null;
+    var wanted=pos || lkDefPos();
+    if(sel && wanted && !sel.value){
+      sel.value=wanted;
+      try{ if(typeof onPosChange==='function') onPosChange(sel.closest('.pos-block').id.replace('posblock-',''), wanted); }catch(e){}
+    }
+    box.value=String(cn||'').trim();
+    try{ if(typeof onFormChange==='function') onFormChange(); }catch(e){}
+    return true;
+  }
+  function lkAiSimplifyRun(defs, word, cb){
+    var url=lkAiCfg();
+    if(!url){ cb(new Error('尚未设置 Worker 地址')); return; }
+    var api=/\/ai\/?$/i.test(url) ? url : (url+'/');
+    var list=(defs||[]).map(function(d,i){ return (i+1)+'. '+String(d||''); }).join('\n');
+    var prompt='你是英语词典助手。下面是词典抓取的英文释义，往往很长、带解释性长句或例子。\n'
+      +'任务：把它们【化简压缩】成一条尽量简短的中文释义，只保留最核心的词义，删掉解释性长句、例子、限定细节；多个义项用中文分号「；」分隔，总长度尽量不超过 20 个汉字，越短越好。\n'
+      +'同时判断词性，只能从 n. / v. / adj. / adv. / prep. / conj. / pron. / num. / art. / int. / abbr. 里选一个（不确定就留空字符串）。\n'
+      +'只输出 JSON：{"pos":"n.","cn":"简短中文释义"}，不要解释、不要 markdown 代码块。\n'
+      +'单词：'+(word||'')+'\n英文释义：\n'+list;
+    var ctrl=(typeof AbortController!=='undefined') ? new AbortController() : null;
+    var timer=setTimeout(function(){ if(ctrl) ctrl.abort(); },30000);
+    fetch(api,{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({messages:[{role:'user',content:prompt}],temperature:0.2,max_tokens:256}),
+      signal:ctrl?ctrl.signal:undefined})
+    .then(function(r){ return r.text().then(function(txt){
+      var d=null; try{ d=JSON.parse(txt); }catch(e){}
+      if(!r.ok){ var m=(d&&(d.error&&(d.error.message||d.error))||d.message)||txt||('HTTP '+r.status); throw new Error('HTTP '+r.status+' · '+String(m).slice(0,100)); }
+      if(d && d.error) throw new Error(String(d.error.message||d.error).slice(0,100));
+      return (d&&d.choices&&d.choices[0]) ? ((d.choices[0].message&&d.choices[0].message.content)||d.choices[0].text||'') : (txt||'');
+    });})
+    .then(function(txt){
+      clearTimeout(timer);
+      var o=lkParseObj(txt), cn=String((o&&o.cn)||'').trim();
+      if(!cn) throw new Error('AI 未返回中文释义');
+      var raw=String((o&&o.pos)||'').trim(), pos=raw ? (raw.replace(/\.$/,'')+'.') : '';
+      if(LK_AI_POS.indexOf(pos)<0) pos='';
+      cb(null, cn, pos);
+    })['catch'](function(e){
+      clearTimeout(timer);
+      cb(new Error((e&&e.name==='AbortError') ? '请求超时（30 秒）' : ((e&&e.message)||'网络错误')));
+    });
+  }
+
+  /* ===== 在线查询写入中文释义：把开头的词性标签拆出来，词性写进下拉、中文写进释义框 ===== */
+  var LK_POS_MAP = {n:'n.',noun:'n.',v:'v.',verb:'v.',vt:'v.',vi:'v.',adj:'adj.',adjective:'adj.',
+    adv:'adv.',adverb:'adv.',prep:'prep.',preposition:'prep.',conj:'conj.',conjunction:'conj.',
+    pron:'pron.',pronoun:'pron.',num:'num.',numeral:'num.',art:'art.',article:'art.',
+    int:'int.',interjection:'int.',abbr:'abbr.',abbreviation:'abbr.',pl:'n.',sing:'n.',
+    '名词':'n.','动词':'v.','及物动词':'v.','不及物动词':'v.','形容词':'adj.','副词':'adv.',
+    '介词':'prep.','连词':'conj.','代词':'pron.','数词':'num.','冠词':'art.','感叹词':'int.','缩写':'abbr.'};
+  function splitCnPos(t){
+    var s=String(t==null?'':t).trim(), pos='', cn=s;
+    var m=/^[\s\[\(【（]*\s*([A-Za-z]{1,12}|[\u4e00-\u9fa5]{1,5})\s*\.?\s*[\]\)】）]?\s*[:：.、]?\s*/.exec(s);
+    if(m){
+      var k=(m[1]||'').toLowerCase(), v=LK_POS_MAP[k];
+      if(v){ pos=v; cn=s.slice(m[0].length).trim(); }
+    }
+    return {pos:pos, cn:cn};
+  }
+  /* 中文里没带词性时，用 FreeDictionary 的 partOfSpeech 兜底 */
+  function lkDefPos(){
+    try{
+      var d=(cur && cur.defs && cur.defs[0]) || '';
+      var m=/^([A-Za-z]{1,12})\.\s/.exec(String(d));
+      if(m && LK_POS_MAP[m[1].toLowerCase()]) return LK_POS_MAP[m[1].toLowerCase()];
+      var e=(cur && cur.exs && cur.exs[0]) || null;
+      if(e && e.p && LK_POS_MAP[String(e.p).toLowerCase()]) return LK_POS_MAP[String(e.p).toLowerCase()];
+    }catch(e2){}
+    return '';
+  }
+
   function fillForm(){
     if(!cur){ toast('请先查询一个词'); return false; }
+    if(opt.aiSimplify && !defSelected().length){ toast('请先点选至少一条英文释义，再点确认添加'); return false; }
     var picked={};
     Array.prototype.forEach.call(document.querySelectorAll('#lkPick input[type=checkbox]'), function(cb){
       if(cb.checked) picked[cb.getAttribute('data-k')]=true;
@@ -9486,7 +9589,7 @@ idbGetRaw().then(function(str){
           els.wordExamples.value = els.wordExamples.value ? (els.wordExamples.value.replace(/\s+$/,'')+'\n'+_txt) : _txt;
         }
       }
-      if(picked.enmean && els.wordNotes){
+      if(picked.enmean && !opt.aiSimplify && els.wordNotes){
         var lines=[], _dsel=defSelected();
         if(cur.defs && cur.defs.length && _dsel.length){
           cur.defs.forEach(function(d,i){
@@ -9503,15 +9606,41 @@ idbGetRaw().then(function(str){
       els.wordEn.value=cur.word||'';
       try{ if(typeof onFormChange==='function') onFormChange(); }catch(e){}
       if(picked.meaning && cur.cn){
+        var sp=splitCnPos(cur.cn);
         var box=document.querySelector('#posList .pos-meaning');
         if(!box){
           try{ if(typeof addPosBlock==='function') addPosBlock(); }catch(e){}
           box=document.querySelector('#posList .pos-meaning');
         }
-        if(box){ box.value=cur.cn; }
+        if(box){
+          var sel=box.closest('.pos-block') ? box.closest('.pos-block').querySelector('select') : null;
+          var posWanted=sp.pos || lkDefPos();
+          if(sel && posWanted && !sel.value){
+            sel.value=posWanted;
+            if(typeof onPosChange==='function') onPosChange(sel.closest('.pos-block').id.replace('posblock-',''), posWanted);
+          }
+          box.value=sp.cn;
+          if(!sp.cn) toast('中文释义只查到词性标签，请手动补填释义');
+        }
         else { toast('未找到词性释义栏，中文释义未填入，请手动补填'); }
       }
       try{ if(typeof onFormChange==='function') onFormChange(); }catch(e){}
+      if(opt.aiSimplify){
+        var _sel=defSelected(), _defs=[];
+        (cur.defs||[]).forEach(function(d,i){ if(_sel.indexOf('d'+i)>=0) _defs.push(d); });
+        if(!_defs.length){ toast('请先点选至少一条英文释义，再点确认添加'); return true; }
+        var _btn=$('lkAdd');
+        if(_btn){ _btn.dataset._lkT=_btn.textContent; _btn.disabled=true; _btn.textContent='⏳ AI 化简中…'; }
+        lkAiSimplifyRun(_defs, cur.word||'', function(err, cn, pos){
+          var b=$('lkAdd');
+          if(b){ b.disabled=false; b.textContent=b.dataset._lkT||'确认添加到词库'; }
+          if(err){ toast('AI 化简失败：'+err.message+'；可关闭开关按原方式写入备注'); return; }
+          var sp2=splitCnPos(cn);
+          if(lkWriteCn(sp2.cn, sp2.pos||pos)) toast('✨ 已化简并写入中文释义：'+sp2.cn);
+          close();
+        });
+        return true;
+      }
       toast('已填入添加页，请检查后保存');
       close();
       return true;
