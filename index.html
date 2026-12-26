@@ -1253,6 +1253,20 @@ padding:2px 8px 8px 8px;
 .word-detail-pos{ font-size:15px; margin-bottom:6px; line-height:1.6; }
 .word-detail-pos .pos{ font-weight:700; color:var(--primary); margin-right:4px; }
 .word-detail-line{ font-size:14px; line-height:1.7; color:var(--dark); margin-bottom:4px; }
+/* 根据释义补例句：中文义项选择芯片 */
+.exm-list{ display:flex; flex-wrap:wrap; gap:8px; max-height:46vh; overflow-y:auto;
+  -webkit-overflow-scrolling:touch; overscroll-behavior-y:contain;
+  padding:2px; align-content:flex-start; }
+.exm-chip{ display:inline-flex; align-items:center; gap:4px;
+  padding:8px 12px; border:1.5px solid var(--border); border-radius:14px;
+  background:var(--light-gray); color:var(--dark); font-size:14px; line-height:1.4;
+  cursor:pointer; text-align:left; transition:all .15s; }
+.exm-chip:active{ transform:scale(.95); }
+.exm-chip.active{ background:var(--primary); border-color:var(--primary); color:#fff;
+  box-shadow:0 2px 8px rgba(67,97,238,.3); }
+.exm-chip .exm-pos{ font-size:10px; opacity:.7; }
+body.theme-dark .exm-chip{ background:#2d3436; color:#dfe6e9; border-color:#636e72; }
+body.theme-dark .exm-chip.active{ background:var(--primary); color:#fff; border-color:var(--primary); }
 /* 单词备注：支持多条，带时间与删除，时间倒序 */
 .word-note-item{ position:relative; padding:8px 10px 8px 12px; margin-bottom:8px;
   background:#fff9e6; border:1px solid #f3e0a0; border-left:3px solid var(--warning);
@@ -2081,6 +2095,17 @@ body.theme-dark .phrase-lookup-close{ color:#b2bec3; }
       <button class="btn btn-outline" id="editFromDetailBtn" style="flex:1;">✏️ 编辑这个单词</button>
       <button class="btn btn-del" id="deleteFromDetailBtn" style="flex:1;">🗑 删除这个单词</button>
     </div>
+  </div>
+</div>
+<!-- 模态框：根据释义补例句 -->
+<div class="modal-overlay" id="modalExByMeaning">
+  <div class="modal-content">
+    <button class="modal-close" onclick="closeModal('modalExByMeaning')">✕</button>
+    <div class="modal-title">根据释义补例句</div>
+    <div style="font-size:12px; color:var(--gray); text-align:center; margin:-8px 0 12px;">点击中文义项可多选高亮，AI 只为选中的义项补例句</div>
+    <div id="exmList" class="exm-list"></div>
+    <div id="exmTip" style="font-size:12px; color:var(--gray); margin-top:10px;"></div>
+    <button class="btn btn-primary btn-block" id="exmRunBtn" style="margin-top:12px;">✨ 补充所选例句</button>
   </div>
 </div>
 <div class="modal-overlay" id="modalAddWord">
@@ -6583,6 +6608,7 @@ function renderWordDetail(w){
         <button class="wd-pos-speak" data-word-en="${escapeHtmlAttr(w.en)}" title="朗读单词">🔊</button>
       </div>${inflHtml}`;
     }).join('') || '<div class="muted">暂无释义</div>'}
+    <button class="btn btn-outline btn-block" style="margin-top:8px; font-size:13px;" onclick="openExByMeaningPanel()">📝 根据释义补例句</button>
   </div>
   ${normalizePhrases(w.phrases).length?`<div class="word-detail-block"><div class="word-detail-label">📌 短语</div><div class="phrase-list">${normalizePhrases(w.phrases).map(ph=>`<span class="phrase-item">${phrasePosLabel(ph)?`<span class="ph-tag">${escapeHtml(phrasePosLabel(ph))}</span>`:''}<span class="ph-text">${escapeHtml(ph.text)}</span></span>`).join('')}</div></div>`:''}
   ${(w.examples||[]).length?`<div class="word-detail-block"><div class="word-detail-label">💬 例句</div>${(w.examples||[]).map(ex=>`<div class="word-detail-line">${escapeHtml(ex)}</div>`).join('')}</div>`:''}
@@ -8947,6 +8973,107 @@ idbGetRaw().then(function(str){
   }
   window.aiFillInEditor = aiFillInEditor;
 
+  /* ---- 单词资料页：根据释义补例句 ---- */
+  var exmWordId=null, exmItems=[], exmSel={}, exmBusy=false;
+  function exmCurrentWord(){
+    var id=null;
+    try{ id=(typeof currentDetailWordId!=='undefined') ? currentDetailWordId : null; }catch(e){}
+    if(id==null || typeof DB==='undefined' || !DB || !DB.words) return null;
+    return DB.words.find(function(x){ return String(x.id)===String(id); }) || null;
+  }
+  /* 按「一个分号隔一个中文」拆出不同中文义项，保留其词性用于提示词 */
+  function exmCollect(w){
+    var out=[], seen={};
+    (w.poses||[]).forEach(function(p){
+      String((p&&p.meaning)||'').split(/[；;]/).forEach(function(cn){
+        var t=String(cn||'').trim();
+        if(!t || seen[t]) return;
+        seen[t]=true;
+        out.push({cn:t, pos:String((p&&p.pos)||'').trim()});
+      });
+    });
+    return out;
+  }
+  function exmStat(){
+    var keys=Object.keys(exmSel), n=keys.length, t=$('exmTip'), btn=$('exmRunBtn');
+    if(t){
+      t.textContent = exmItems.length
+        ? ('共 '+exmItems.length+' 个中文义项，已选 '+n+' 个'+(n ? '：'+keys.sort(function(a,b){return Number(a)-Number(b);}).map(function(i){return exmItems[Number(i)].cn;}).join('、') : ''))
+        : '这个单词还没有可拆分的中文释义';
+    }
+    if(btn && !exmBusy) btn.disabled = !n;
+  }
+  function exmRender(){
+    var box=$('exmList'); if(!box) return;
+    box.innerHTML = exmItems.map(function(it,i){
+      return '<button type="button" class="exm-chip'+(exmSel[i]?' active':'')+'" data-exm-i="'+i+'">'
+        + (it.pos ? '<span class="exm-pos">'+escapeHtml(it.pos)+'</span>' : '')
+        + escapeHtml(it.cn)+'</button>';
+    }).join('');
+    Array.prototype.forEach.call(box.querySelectorAll('.exm-chip'), function(b){
+      b.onclick=function(){
+        var i=Number(b.getAttribute('data-exm-i'));
+        if(exmSel[i]) delete exmSel[i]; else exmSel[i]=1;
+        exmRender(); exmStat();
+      };
+    });
+    exmStat();
+  }
+  function openExByMeaningPanel(){
+    var w=exmCurrentWord();
+    if(!w){ aiToast('请先打开一个单词的资料'); return; }
+    exmWordId=w.id; exmItems=exmCollect(w); exmSel={};
+    exmRender();
+    openModal('modalExByMeaning');
+  }
+  window.openExByMeaningPanel = openExByMeaningPanel;
+  function exmRun(){
+    if(exmBusy) return;
+    var w=exmCurrentWord();
+    if(!w || String(w.id)!==String(exmWordId)){ aiToast('单词资料已变化，请重新打开'); return; }
+    var picks=Object.keys(exmSel).sort(function(a,b){return Number(a)-Number(b);}).map(function(i){ return exmItems[Number(i)]; }).filter(Boolean);
+    if(!picks.length){ aiToast('请先点选中文义项'); return; }
+    var c=cfg();
+    if(!c.url){ aiToast('请先填写 Worker 地址并保存'); return; }
+    var btn=$('exmRunBtn'); exmBusy=true;
+    if(btn){ btn.dataset._t=btn.textContent; btn.disabled=true; btn.textContent='⏳ AI 补例句中…'; }
+    var list=picks.map(function(it,i){ return (i+1)+'. ['+(it.pos||'词性未知')+'] '+it.cn; }).join('\n');
+    var prompt='你是英语词典助手。单词「'+(w.en||'')+'」有下面几个中文义项（由释义按分号拆开），请为【每一个】义项各写 1 条简单、自然、能明显体现该义项的英文例句。\n'
+      +'规则：例句必须是完整英文句子、长度适中；不要中文翻译、不要解释、不要编号、不要重复；每条例句只对应它自己的义项，不要混用别的义项。\n'
+      +'只输出 JSON：{"items":[{"cn":"原样回填对应中文义项","en":"English example sentence."}]}，items 数量与顺序必须和输入一致，不要 markdown 代码块。\n'
+      +'单词：'+(w.en||'')+'\n中文义项：\n'+list;
+    callAI([{role:'user',content:prompt}], {max_tokens:512, temperature:0.3}).then(function(txt){
+      var d=extractJSON(txt);
+      var arr=(d && d.items && Object.prototype.toString.call(d.items)==='[object Array]') ? d.items : [];
+      var add=[], seen={}, allow={};
+      picks.forEach(function(it){ allow[it.cn]=1; });
+      (w.examples||[]).forEach(function(x){ var k=enKey(String(x||'')); if(k) seen[k]=1; });
+      arr.forEach(function(it,i){
+        var cn=String((it&&it.cn)||'').trim(), p=picks[i];
+        var matched=(cn && allow[cn]) ? cn : (p && p.cn);   // 只认所选义项，防 AI 多返回/乱写 cn
+        if(!matched || !allow[matched]) return;
+        var en=String((it&&it.en)||'').trim().replace(/^\d+[.、)]\s*/,'').trim();
+        if(!en) return;
+        var k=enKey(en); if(!k || seen[k]) return; seen[k]=1; add.push(en);
+      });
+      if(!add.length) throw new Error('没有可写入的新例句（可能都已存在）');
+      w.examples=(w.examples||[]).concat(add);
+      try{ if(typeof saveDB==='function') saveDB(); }catch(e){}
+      try{ if(typeof renderWords==='function') renderWords(); }catch(e){}
+      try{ closeModal('modalExByMeaning'); }catch(e){}
+      try{ if(typeof openWordDetail==='function') openWordDetail(w.id); }catch(e){}
+      aiToast('✨ 已写入 '+add.length+' 条例句');
+    })['catch'](function(err){
+      aiToast('AI 补例句失败：'+err.message);
+    })['then'](function(){ exmDone(); }, function(){ exmDone(); });
+    function exmDone(){
+      exmBusy=false;
+      var b=$('exmRunBtn');
+      if(b){ b.disabled=false; b.textContent=b.dataset._t||'✨ 补充所选例句'; }
+      exmStat();
+    }
+  }
+
   /* ---- 在线查询弹窗里的「✨ AI 补全」 ---- */
   function getLkWord(){
     var el=$('lkInput');
@@ -8993,6 +9120,7 @@ idbGetRaw().then(function(str){
     var fb=$('aiFillBtn');  if(fb) fb.addEventListener('click', function(ev){ ev.preventDefault(); ev.stopPropagation(); doAiFill(); });
     var fb2=$('aiFillBtn2');  if(fb2 && !fb2._aiPickBound2) fb2.addEventListener('click', function(ev){ ev.preventDefault(); ev.stopPropagation(); aiFillInEditor(); });
     var fp=$('aiFillPickBtn');  if(fp && !fp._aiPickBound){ fp._aiPickBound=true; fp.addEventListener('click', function(ev){ ev.preventDefault(); ev.stopPropagation(); aiFillInEditor('pick'); }); }
+    var er=$('exmRunBtn');  if(er && !er._exmBound){ er._exmBound=true; er.addEventListener('click', function(ev){ ev.preventDefault(); ev.stopPropagation(); exmRun(); }); }
   }
   if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', bind);
   else bind();
