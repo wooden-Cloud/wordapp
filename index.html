@@ -871,6 +871,18 @@ body.theme-dark .isl-hit{ background:#665d1e; color:#ffeaa7; }
 /* 空状态 */
 .empty-state { text-align:center; padding:40px 20px; color:var(--gray); }
 /* ===== 词历页 ===== */
+/* 词历两个独立模块：记忆词历 / 时间词历 */
+.hist-tabs{ display:flex; gap:8px; margin-bottom:10px; }
+.hist-tab{ flex:1 1 0; padding:9px 4px; border:1.5px solid var(--border); border-radius:10px;
+  background:#fff; color:var(--gray); font-size:13px; font-weight:600; cursor:pointer;
+  transition:all .15s; white-space:nowrap; }
+.hist-tab.active{ background:var(--primary); border-color:var(--primary); color:#fff;
+  box-shadow:0 2px 8px rgba(67,97,238,.25); }
+.hist-tab:active{ transform:scale(.97); }
+.hist-pane{ display:none; }
+.hist-pane.active{ display:block; }
+body.theme-dark .hist-tab{ background:#2d3436; color:#b2bec3; border-color:#636e72; }
+body.theme-dark .hist-tab.active{ background:var(--primary); color:#fff; border-color:var(--primary); }
 .history-head{
   background:#fff; border-radius:var(--radius); padding:10px 12px;
   box-shadow:var(--card-shadow); margin-bottom:8px;
@@ -1792,24 +1804,49 @@ body.theme-dark .phrase-lookup-close{ color:#b2bec3; }
 <!-- 首页底部占位，避免最后一个卡片被 FAB 遮挡 -->
 <div class="home-footer-spacer" style="height:96px;"></div>
 
-<!-- ========== 词历页：进入后固定停留 7 天 ========== -->
+<!-- ========== 词历页：两个独立模块（记忆词历 / 时间词历） ========== -->
 <div class="page" id="page-history">
   <div class="container">
-    <div class="search-bar" style="position:sticky;top:0;z-index:50;background:var(--light-gray);padding-top:8px;">
-      <div class="history-head">
-        <div class="history-title-row">
-          <span class="history-title">🕒 词历</span>
-          <span class="history-range" id="historyRangeText">进入后停留 7 天</span>
-        </div>
-        <div class="order-toggle" id="historyOrderToggle">
-          <button class="order-btn" data-order="desc" onclick="setHistoryOrder('desc',this)">🕒 新进在前</button>
-          <button class="order-btn" data-order="asc" onclick="setHistoryOrder('asc',this)">⏳ 快到期在前</button>
+    <div class="hist-tabs" id="histTabs">
+      <button class="hist-tab active" data-htab="memory" onclick="setHistoryTab('memory',this)">🕒 记忆词历</button>
+      <button class="hist-tab" data-htab="time" onclick="setHistoryTab('time',this)">⏱ 时间词历</button>
+    </div>
+    <!-- 记忆词历：原本的模块，渲染与逻辑完全不变 -->
+    <div class="hist-pane active" id="histPaneMemory">
+      <div class="search-bar" style="position:sticky;top:0;z-index:50;background:var(--light-gray);padding-top:8px;">
+        <div class="history-head">
+          <div class="history-title-row">
+            <span class="history-title">🕒 词历</span>
+            <span class="history-range" id="historyRangeText">进入后停留 7 天</span>
+          </div>
+          <div class="order-toggle" id="historyOrderToggle">
+            <button class="order-btn" data-order="desc" onclick="setHistoryOrder('desc',this)">🕒 新进在前</button>
+            <button class="order-btn" data-order="asc" onclick="setHistoryOrder('asc',this)">⏳ 快到期在前</button>
+          </div>
         </div>
       </div>
+      <div class="history-stat" id="historyStat"></div>
+      <div id="historyList"></div>
+      <div class="home-footer-spacer" style="height:24px;"></div>
     </div>
-    <div class="history-stat" id="historyStat"></div>
-    <div id="historyList"></div>
-    <div class="home-footer-spacer" style="height:24px;"></div>
+    <!-- 时间词历：新加入的单词进入，满 1 天自动退出，可手动移出 -->
+    <div class="hist-pane" id="histPaneTime">
+      <div class="search-bar" style="position:sticky;top:0;z-index:50;background:var(--light-gray);padding-top:8px;">
+        <div class="history-head">
+          <div class="history-title-row">
+            <span class="history-title">⏱ 时间词历</span>
+            <span class="history-range">新词进入后停留 1 天</span>
+          </div>
+          <div class="order-toggle" id="timeHistOrderToggle">
+            <button class="order-btn" data-order="desc" onclick="setTimeHistOrder('desc',this)">🕒 新进在前</button>
+            <button class="order-btn" data-order="asc" onclick="setTimeHistOrder('asc',this)">⏳ 快到期在前</button>
+          </div>
+        </div>
+      </div>
+      <div class="history-stat" id="timeHistStat"></div>
+      <div id="timeHistList"></div>
+      <div class="home-footer-spacer" style="height:24px;"></div>
+    </div>
   </div>
 </div>
 
@@ -2091,6 +2128,7 @@ body.theme-dark .phrase-lookup-close{ color:#b2bec3; }
     <button class="modal-close" onclick="closeModal('modalWordDetail')">✕</button>
     <div class="modal-title">单词资料</div>
     <div id="wordDetailBody"></div>
+    <button class="btn btn-outline btn-block" id="lookupFromDetailBtn" style="margin-top:16px;">🌐 在线查询这个词</button>
     <div class="word-detail-actions" style="display:flex; gap:10px; margin-top:20px;">
       <button class="btn btn-outline" id="editFromDetailBtn" style="flex:1;">✏️ 编辑这个单词</button>
       <button class="btn btn-del" id="deleteFromDetailBtn" style="flex:1;">🗑 删除这个单词</button>
@@ -3894,7 +3932,7 @@ function doPasteImport(){
       phrases: [], examples: [],
       labelIds: [],
       forgetCount: 0, rememberCount: 0,
-      createdAt: Date.now()
+      createdAt: Date.now(), tHist: Date.now()
     });
     successCount++;
   });
@@ -4032,7 +4070,8 @@ function doBatchImport() {
       labelIds: [],
       forgetCount: 0,
       rememberCount: 0,
-      createdAt: Date.now()
+      createdAt: Date.now(),
+      tHist: Date.now()
     };
     newWords.push(word);
     successCount++;
@@ -4387,7 +4426,7 @@ function switchPage(page, btn) {
   }
   document.getElementById('pageTitle').textContent = (page==='phrases' ? '短语列表' : titles[page]);
   if(page==='home') renderHome();
-  if(page==='history') renderHistory();
+  if(page==='history'){ applyHistoryTab(); renderHistory(); renderTimeHistory(); }
   if(page==='guide') renderGuide();
   if(page==='phrases'){ renderPhrases(); }
   if(page==='words'){
@@ -4684,6 +4723,128 @@ function renderHistory(){
   }).join('');
   listEl.innerHTML = html;
 }
+
+/* ===== 词历页模块切换：记忆词历 / 时间词历，两套渲染与数据互不影响 ===== */
+let historyTab = 'memory';
+try{ historyTab = localStorage.getItem('wordtool_historyTab')==='time' ? 'time' : 'memory'; }catch(e){}
+function applyHistoryTab(){
+  var tabs=document.querySelectorAll('#histTabs .hist-tab');
+  Array.prototype.forEach.call(tabs,function(b){ b.classList.toggle('active', b.dataset.htab===historyTab); });
+  var pm=document.getElementById('histPaneMemory'), pt=document.getElementById('histPaneTime');
+  if(pm) pm.classList.toggle('active', historyTab==='memory');
+  if(pt) pt.classList.toggle('active', historyTab==='time');
+}
+function setHistoryTab(tab, btn){
+  historyTab = (tab==='time') ? 'time' : 'memory';
+  try{ localStorage.setItem('wordtool_historyTab', historyTab); }catch(e){}
+  applyHistoryTab();
+  if(historyTab==='time') renderTimeHistory(); else renderHistory();
+}
+
+/* ===== 时间词历：新加入的单词进入，满 1 天自动退出，也可手动移出 =====
+   数据来源：单词对象上的 tHist（进入时间戳）。手动移出/自动退出只是删掉这个字段，
+   不碰单词本身、词性释义、等级、收藏、分组，也不影响记忆词历的 history/hExt。 */
+const TIME_HIST_MS = 86400000;   // 1 天
+let timeHistOrder = 'desc';
+try{ timeHistOrder = localStorage.getItem('wordtool_timeHistOrder')==='asc' ? 'asc' : 'desc'; }catch(e){}
+
+function setTimeHistOrder(order, btn){
+  timeHistOrder = (order==='asc') ? 'asc' : 'desc';
+  try{ localStorage.setItem('wordtool_timeHistOrder', timeHistOrder); }catch(e){}
+  renderTimeHistory();
+}
+function timeHistWordList(){ return (DB && Array.isArray(DB.words)) ? DB.words : []; }
+function timeHistValid(t){
+  var n=Number(t)||0;
+  return n>0 && isFinite(n) && (Date.now()-n) < TIME_HIST_MS;
+}
+// 满 1 天自动退出：清掉过期/脏的 tHist 字段并落盘一次
+function pruneTimeHistory(){
+  var changed=false;
+  timeHistWordList().forEach(function(w){
+    if(w.tHist!==undefined && !timeHistValid(w.tHist)){ delete w.tHist; changed=true; }
+  });
+  if(changed){ try{ saveDB(); }catch(e){} }
+  return changed;
+}
+function timeHistLeftText(t){
+  var left=Number(t)+TIME_HIST_MS-Date.now();
+  if(left<=0) return '即将退出';
+  var mins=Math.ceil(left/60000);
+  if(mins>=60){ var h=Math.floor(mins/60), m=mins%60; return '还剩 '+h+' 小时'+(m?' '+m+' 分':'')+'退出'; }
+  return '还剩 '+mins+' 分退出';
+}
+function removeFromTimeHistory(wordId){
+  var w=timeHistWordList().find(function(x){ return String(x.id)===String(wordId); });
+  if(!w) return;
+  if(!w.tHist){ renderTimeHistory(); return; }
+  showConfirm('把「'+w.en+'」移出时间词历？只退出词历，不会删除单词。', function(){
+    delete w.tHist;
+    saveDB();
+    renderTimeHistory();
+    showToast('已移出时间词历：'+w.en);
+  });
+}
+function renderTimeHistory(){
+  var listEl=document.getElementById('timeHistList');
+  var statEl=document.getElementById('timeHistStat');
+  var toggleEl=document.getElementById('timeHistOrderToggle');
+  if(!listEl) return;
+  pruneTimeHistory();
+  if(toggleEl){
+    toggleEl.querySelectorAll('.order-btn').forEach(function(b){
+      b.classList.toggle('active', b.dataset.order===timeHistOrder);
+    });
+  }
+  var items=[];
+  timeHistWordList().forEach(function(w){
+    if(!timeHistValid(w.tHist)) return;
+    items.push({w:w, t:Number(w.tHist)});
+  });
+  items.sort(function(a,b){ return timeHistOrder==='asc' ? (a.t-b.t) : (b.t-a.t); });
+  var now=new Date(), todayStart=new Date(now.getFullYear(),now.getMonth(),now.getDate()).getTime();
+  var todayCnt=items.filter(function(it){ return it.t>=todayStart; }).length;
+  if(statEl){
+    statEl.innerHTML = items.length
+      ? '共 <b>'+items.length+'</b> 个新词 · 今日加入 <b>'+todayCnt+'</b> 个 · 满 1 天自动退出'
+      : '还没有新加入的单词';
+  }
+  if(!items.length){
+    listEl.innerHTML='<div class="empty-state"><div class="empty-icon">⏱</div>时间词历里还没有单词'
+      +'<div style="font-size:12px;margin-top:6px;">新加入的单词会自动进入，满 1 天退出；也可点「移出」提前移除</div></div>';
+    return;
+  }
+  // 按加入日分组，与记忆词历的观感保持一致
+  var groups=[], map={};
+  items.forEach(function(it){
+    var d=new Date(it.t), key=d.getFullYear()+'-'+d.getMonth()+'-'+d.getDate();
+    if(!map[key]){ map[key]={label:fmtDayLabel(it.t), ts:new Date(d.getFullYear(),d.getMonth(),d.getDate()).getTime(), items:[]}; groups.push(map[key]); }
+    map[key].items.push(it);
+  });
+  groups.sort(function(a,b){ return timeHistOrder==='asc' ? (a.ts-b.ts) : (b.ts-a.ts); });
+  listEl.innerHTML=groups.map(function(g){
+    var head='<div class="history-day-group">'+escapeHtml(g.label)+' 加入 · '+g.items.length+' 个</div>';
+    return head + g.items.map(function(it){
+      var w=it.w;
+      var cn=(w.poses||[]).slice(0,2).map(function(p){ return '<span class="pos">'+escapeHtml(p.pos)+'</span> '+escapeHtml(p.meaning||''); }).join('　');
+      var outBtn='<button class="hi-out" onclick="event.stopPropagation();removeFromTimeHistory(\''+escapeHtmlAttr(w.id)+'\')">移出</button>';
+      var btns='<span class="hi-btns">'+outBtn+'</span>';
+      return '<div class="history-item" onclick="openWordDetail(\''+w.id+'\')">'
+        +'<div class="hi-main">'
+        +'<div class="hi-en">'+escapeHtml(w.en)+'</div>'
+        +(w.phonetic?'<div class="hi-ph">'+escapeHtml(w.phonetic)+'</div>':'')
+        +(cn?'<div class="hi-cn">'+cn+'</div>':'')
+        +'<div class="hi-meta">'
+        +getLevelBadgeHtml(w)
+        +'<span class="hi-time">'+escapeHtml(fmtHistoryTime(it.t))+' 加入</span>'
+        +'<span class="hi-left">'+escapeHtml(timeHistLeftText(it.t))+'</span>'
+        +btns
+        +'</div></div></div>';
+    }).join('');
+  }).join('');
+}
+// 启动时恢复上次选中的模块（脚本位于 body 末尾，DOM 已就绪）
+try{ if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', applyHistoryTab); else applyHistoryTab(); }catch(e){}
 
 function openModal(id) {
   document.getElementById(id).classList.add('show');
@@ -5946,6 +6107,7 @@ function saveWord() {
     const nw = {id:genId(), groupId, groupIds:selectedGroupIds, en, phonetic, poses, phrases, examples, labels, affixes, forgetCount:0,
       studyCount:0,
       notes: notesNow.length? notesNow : [],
+      tHist: Date.now()
       };    DB.words.push(nw);
   }
   saveDB(); closeModal('modalAddWord'); renderHome();
@@ -6462,6 +6624,21 @@ function openWordDetail(id){
   const body = document.getElementById('wordDetailBody');
   if(body) body.innerHTML = renderWordDetail(w);
   openModal('modalWordDetail');
+  // 在线查询这个词：关掉资料浮层 → 打开查单词弹窗 → 自动代入英文并查询
+  const lkBtn = document.getElementById('lookupFromDetailBtn');
+  if(lkBtn){
+    lkBtn.onclick = function(){
+      closeModal('modalWordDetail');
+      try{
+        var m = document.getElementById('lkModal');
+        var inp = document.getElementById('lkInput');
+        var go = document.getElementById('lkGo');
+        if(m){ m.style.display='flex'; m.classList.add('show'); }
+        if(inp){ inp.value = String(w.en||'').trim(); }
+        if(go && inp && String(inp.value||'').trim()) go.click();
+      }catch(e){}
+    };
+  }
   // 用数据属性而非全局变量绑定编辑按钮，避免被末尾 keys IIFE 的 window 赋值遮蔽
   const editBtn = document.getElementById('editFromDetailBtn');
   if(editBtn){
