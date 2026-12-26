@@ -9359,8 +9359,8 @@ idbGetRaw().then(function(str){
       + '字段要求：\n'
       + '{' + fields.join(',') + '}\n'
       + '规则：'
-      + (ok('phrases') ? ('phrases 请给 ' + wantPh + ' 条，pos 只能是 n v adj adv prep 之一（不带句点），每条必须带中文，最终写成「英文中文」紧挨着的形式，中间不要空格、不要破折号/冒号等任何分隔符（例：take care of照顾、be fond of喜欢）；') : '')
-      + (ok('examples') ? ('examples 请给 ' + wantEx + ' 条，必须是简单易懂的英文句子且必须带中文翻译，写成「英文例句中文翻译」紧挨着的形式，英文结尾标点后直接接中文，中间不要空格或换行（例：I am fond of music.我喜欢音乐。）；') : '')
+      + (ok('phrases') ? ('phrases 请给 ' + wantPh + ' 条，pos 只能是 n v adj adv prep 之一（不带句点）；text 只放短语英文，中文只放在 cn 里，text 里绝对不要再写中文，中文只出现一次（例：{"text":"take care of","cn":"照顾"}）；') : '')
+      + (ok('examples') ? ('examples 请给 ' + wantEx + ' 条，必须是简单易懂的英文句子；en 只放英文句子，中文翻译只放在 cn 里，en 里绝对不要再写中文翻译，中文只出现一次（例：{"en":"I am fond of music.","cn":"我喜欢音乐。"}）；') : '')
       + (ok('notes') ? ('notes 请给 ' + wantNt + ' 条，用中文，简短；') : '')
       + (have ? ('已有短语，不要重复也不要同义替换：' + have + '；') : '')
       + (A ? '只输出上面列出的字段，完全不要输出未列出的字段；' : '')
@@ -9506,12 +9506,16 @@ idbGetRaw().then(function(str){
         } else skipped.push('释义');
       }
     }catch(e){ skipped.push('释义'); }
-    // 短语：英文去重后追加，带中文
+    // 短语：英文去重后追加，带中文（text 里若已带中文先剥掉，避免与 cn 拼成「苹果树苹果树」）
     try{
       var lines=(d.phrases||[]).map(function(p){
         if(typeof p==='string') return String(p).trim();
-        var t=String((p&&p.text)||'').trim(); if(!t) return '';
+        var raw=String((p&&p.text)||'').trim(); if(!raw) return '';
         var cn=String((p&&p.cn)||'').trim();
+        var m=raw.match(/[\u4e00-\u9fa5][\s\S]*$/);
+        var t=raw.replace(/[\u4e00-\u9fa5][\s\S]*$/,'').replace(/\s+$/,'');
+        if(!t) return '';
+        if(!cn && m) cn=m[0].trim();   // 模型只把中文放在 text 里时也不丢翻译
         var s=String((p&&p.pos)||'').trim().replace(/\.$/,'');
         var body = cn ? (t + cn) : t;   // 中英紧挨，无间隙
         return s ? ('<'+s+'> '+body) : body;
@@ -9541,12 +9545,16 @@ idbGetRaw().then(function(str){
         added.push('短语');
       } else if(!add.length && (d.phrases||[]).length){ skipped.push('短语'); }
     }catch(e){ skipped.push('短语'); }
-    // 例句：带中文，英文去重
+    // 例句：带中文，英文去重（en 里若已带中文翻译先剥掉，避免与 cn 拼出重复中文）
     try{
       var ex=(d.examples||[]).map(function(x){
         if(typeof x==='string') return String(x).trim();
-        var en=String((x&&x.en)||x&&x.text||'').trim(); if(!en) return '';
+        var raw=String((x&&x.en)||x&&x.text||'').trim(); if(!raw) return '';
         var cn=String((x&&x.cn)||'').trim();
+        var m=raw.match(/[\u4e00-\u9fa5][\s\S]*$/);
+        var en=raw.replace(/[\u4e00-\u9fa5][\s\S]*$/,'').replace(/\s+$/,'');
+        if(!en) return '';
+        if(!cn && m) cn=m[0].trim();   // 模型只把中文放在 en 里时也不丢翻译
         return cn ? (en.replace(/[。\.!！\?？]+$/,'').replace(/\s+$/,'') + cn) : en;
       }).filter(Boolean);
       if(appendUnique('wordExamples', ex, true)) added.push('例句'); else if(ex.length) skipped.push('例句');
