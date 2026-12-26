@@ -9038,9 +9038,10 @@ idbGetRaw().then(function(str){
     var btn=$('exmRunBtn'); exmBusy=true;
     if(btn){ btn.dataset._t=btn.textContent; btn.disabled=true; btn.textContent='⏳ AI 补例句中…'; }
     var list=picks.map(function(it,i){ return (i+1)+'. ['+(it.pos||'词性未知')+'] '+it.cn; }).join('\n');
-    var prompt='你是英语词典助手。单词「'+(w.en||'')+'」有下面几个中文义项（由释义按分号拆开），请为【每一个】义项各写 1 条简单、自然、能明显体现该义项的英文例句。\n'
-      +'规则：例句必须是完整英文句子、长度适中；不要中文翻译、不要解释、不要编号、不要重复；每条例句只对应它自己的义项，不要混用别的义项。\n'
-      +'只输出 JSON：{"items":[{"cn":"原样回填对应中文义项","en":"English example sentence."}]}，items 数量与顺序必须和输入一致，不要 markdown 代码块。\n'
+    var prompt='你是英语词典助手。单词「'+(w.en||'')+'」有下面几个中文义项（由释义按分号拆开），请为【每一个】义项各写 1 条简单、自然、能明显体现该义项的英文例句，并给出该例句的中文整句翻译。\n'
+      +'规则：例句必须是完整英文句子、长度适中；tr 必须是对整句的中文翻译，不是单词释义；不要解释、不要编号、不要重复；每条例句只对应它自己的义项，不要混用别的义项。\n'
+      +'写入格式：英文例句结尾标点后【直接紧接】中文翻译，中间不要空格、换行、破折号、冒号等任何分隔符（例：I am fond of music.我喜欢音乐。）；en 字段只放纯英文句子，tr 字段只放中文翻译，不要在 en 里重复写中文。\n'
+      +'只输出 JSON：{"items":[{"cn":"原样回填对应中文义项","en":"English example sentence.","tr":"中文整句翻译。"}]}，items 数量与顺序必须和输入一致，不要 markdown 代码块。\n'
       +'单词：'+(w.en||'')+'\n中文义项：\n'+list;
     callAI([{role:'user',content:prompt}], {max_tokens:512, temperature:0.3}).then(function(txt){
       var d=extractJSON(txt);
@@ -9054,7 +9055,17 @@ idbGetRaw().then(function(str){
         if(!matched || !allow[matched]) return;
         var en=String((it&&it.en)||'').trim().replace(/^\d+[.、)]\s*/,'').trim();
         if(!en) return;
-        var k=enKey(en); if(!k || seen[k]) return; seen[k]=1; add.push(en);
+        var tr=String((it&&it.tr)||'').trim().replace(/^[\s\-—:：|·>]+/,'').trim();
+        var line;
+        if(/[\u4e00-\u9fa5]/.test(en)){
+          // AI 把翻译塞进 en 了：只清掉英文与中文之间的空隙，不再拼接
+          line=en.replace(/[\s\-—:：|]+(?=[\u4e00-\u9fa5])/g,'').trim();
+        } else {
+          // 原句结尾标点后直接紧接中文翻译，中间不留任何空隙
+          line=en.replace(/[\s\-—:：|]+$/,'') + (tr ? tr.replace(/^[\s\-—:：|·>]+/,'') : '');
+        }
+        if(!line) return;
+        var k=enKey(line); if(!k || seen[k]) return; seen[k]=1; add.push(line);
       });
       if(!add.length) throw new Error('没有可写入的新例句（可能都已存在）');
       w.examples=(w.examples||[]).concat(add);
