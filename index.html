@@ -1811,7 +1811,7 @@ body.theme-dark .wpl-quick .qbtn.active{ background:var(--primary); color:#fff; 
   display:flex !important; flex:0 0 auto; align-items:center; margin-left:3px;
 }
 #page-words.words-simple.words-quick .word-card-main{ width:auto; flex:1 1 auto; }
-/* ===== 简约模式点击弹层：只见单词+音标，右侧「详情」再进资料页 ===== */
+/* ===== 简约模式点击弹层：只见单词+音标，点单词出中文，右侧「详情」再进资料页 ===== */
 .swp-overlay{
   display:none; position:fixed; top:0; left:0; right:0; bottom:0; z-index:210;
   background:rgba(0,0,0,.42); align-items:center; justify-content:center; padding:20px;
@@ -1827,7 +1827,15 @@ body.theme-dark .swp-card{ background:#353b48; }
 .swp-en{
   flex:1 1 auto; min-width:0; font-size:19px; font-weight:700;
   overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+  cursor:pointer;
 }
+.swp-cn{
+  display:none; margin-top:10px; padding-top:10px;
+  border-top:1px dashed var(--border); font-size:14px; color:var(--dark);
+}
+.swp-cn-row{ display:flex; align-items:flex-start; gap:6px; padding:2px 0; line-height:1.5; }
+.swp-cn-pos{ flex:0 0 auto; font-weight:600; font-size:12px; color:var(--primary); padding-top:2px; }
+.swp-cn-text{ flex:1 1 auto; min-width:0; word-break:break-word; }
 .swp-detail{
   flex:0 0 auto; padding:5px 13px; font-size:13px; cursor:pointer;
   border:1px solid var(--primary); border-radius:9px;
@@ -1849,10 +1857,11 @@ body.theme-dark .swp-card{ background:#353b48; }
 <div class="swp-overlay" id="swpOverlay">
   <div class="swp-card" id="swpCard">
     <div class="swp-line">
-      <span class="swp-en" id="swpEn"></span>
+      <span class="swp-en" id="swpEn" title="点一下看中文，再点收起"></span>
       <button type="button" class="swp-detail" id="swpDetailBtn">详情</button>
     </div>
     <div class="swp-ph" id="swpPh"></div>
+    <div class="swp-cn" id="swpCn"></div>
     <button type="button" class="swp-close" id="swpClose" title="关闭">✕</button>
   </div>
 </div>
@@ -8838,22 +8847,46 @@ document.addEventListener('DOMContentLoaded', function() {
   var ov=document.getElementById('swpOverlay');
   var enEl=document.getElementById('swpEn');
   var phEl=document.getElementById('swpPh');
+  var cnEl=document.getElementById('swpCn');
   var dBtn=document.getElementById('swpDetailBtn');
   var cBtn=document.getElementById('swpClose');
   if(!ov || !enEl || !dBtn) return;
-  var curId=null;
+  var curId=null, cnShown=false;
+  function findWord(id){
+    try{ return (typeof DB!=='undefined' && DB && DB.words) ? DB.words.find(function(x){ return String(x.id)===String(id); }) : null; }catch(e){ return null; }
+  }
   function hide(){ ov.classList.remove('show'); curId=null; }
+  /* 中文只从该单词的 poses 取，逐词性一行；不进资料页、不改数据 */
+  function renderCn(w){
+    if(!cnEl) return;
+    cnEl.innerHTML='';
+    var poses=(w && w.poses) || [];
+    if(!poses.length){ cnEl.textContent='暂无释义'; return; }
+    poses.forEach(function(p){
+      var row=document.createElement('div'); row.className='swp-cn-row';
+      var pos=document.createElement('span'); pos.className='swp-cn-pos'; pos.textContent=String((p&&p.pos)||'');
+      var txt=document.createElement('span'); txt.className='swp-cn-text'; txt.textContent=String((p&&p.meaning)||'');
+      row.appendChild(pos); row.appendChild(txt); cnEl.appendChild(row);
+    });
+  }
   function show(id){
-    var w=null;
-    try{ w=(typeof DB!=='undefined' && DB && DB.words) ? DB.words.find(function(x){ return String(x.id)===String(id); }) : null; }catch(e){}
+    var w=findWord(id);
     if(!w) return;
-    curId=w.id;
+    curId=w.id; cnShown=false;
+    if(cnEl){ cnEl.style.display='none'; cnEl.innerHTML=''; }
     enEl.textContent=String(w.en||'');
     var ph=String(w.phonetic||'').trim();
     phEl.textContent=ph;
     phEl.style.display=ph?'':'none';
     ov.classList.add('show');
   }
+  if(enEl && cnEl) enEl.addEventListener('click', function(e){
+    e.preventDefault(); e.stopPropagation();
+    if(curId==null) return;
+    cnShown=!cnShown;
+    if(cnShown){ renderCn(findWord(curId)); cnEl.style.display='block'; }
+    else { cnEl.style.display='none'; }
+  });
   window.openSimpleWordPop=show;
   window.closeSimpleWordPop=hide;
   if(dBtn) dBtn.addEventListener('click', function(e){
