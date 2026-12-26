@@ -8708,7 +8708,7 @@ idbGetRaw().then(function(str){
 <!-- 短语点击检索弹窗容器（脚本会自动补内容，这里只占个位，保证容器一定存在） -->
 <div class="phrase-lookup-mask phlk-hide" id="phraseLookupMask"><div class="phrase-lookup-box" id="phraseLookupBox"></div><input class="pick-search" id="phraseLookupInput" placeholder="🔍 在检索出的单词中筛选…（Esc / ✕ 关闭）" style="margin-bottom:0;"></div>
 
-<!-- ===== 查单词（FreeDictionary 音标/朗读/例句 + MyMemory 中文）=====
+<!-- ===== 查单词（FreeDictionary 音标/朗读/例句 + MyMemory 或 我的 AI 中文）=====
      只保留一个弹窗：释义逐行翻译 + 例句翻译后写入，两个功能合一
      写入复用页面上原有的 #wordEn/#wordPhonetic（中文释义写入 #posList 内第一个 .pos-meaning）/#wordExamples/#wordNotes，
      英文释义只在勾选「释义（英文）」后才写入备注栏，绝不写进中文释义栏 ===== -->
@@ -8716,7 +8716,7 @@ idbGetRaw().then(function(str){
   <div class="modal-content" style="max-width:460px; border-radius:18px 18px 0 0; max-height:86vh; overflow-y:auto;">
     <button class="modal-close" id="lkClose">×</button>
     <div class="modal-title" style="font-size:17px; padding-right:32px;">🔤 查单词</div>
-    <div style="font-size:12px; color:var(--gray); margin:4px 0 10px;">音标·朗读·例句来自 FreeDictionary，中文来自 MyMemory</div>
+    <div id="lkSrcDesc" style="font-size:12px; color:var(--gray); margin:4px 0 10px;">音标·朗读·例句来自 FreeDictionary；中文翻译由 MyMemory 提供</div>
 
     <div style="display:flex; gap:6px; margin-bottom:8px; flex-wrap:wrap;">
       <input id="lkInput" type="text" placeholder="输入英文或中文后查询" autocomplete="off"
@@ -8727,12 +8727,16 @@ idbGetRaw().then(function(str){
 
     <div style="margin-bottom:8px; display:flex; flex-direction:column; gap:4px;">
       <label style="display:flex; align-items:flex-start; gap:6px; font-size:12px; color:var(--gray); cursor:pointer; line-height:1.5;">
+        <input type="checkbox" id="lkUseAi" style="margin-top:2px;">
+        <span id="lkUseAiDesc">✨ 用我的 AI 代替 MyMemory：开启后「词条中文 / 释义译文 / 例句译文」全部改由 Worker 生成，不再调用 MyMemory</span>
+      </label>
+      <label style="display:flex; align-items:flex-start; gap:6px; font-size:12px; color:var(--gray); cursor:pointer; line-height:1.5;">
         <input type="checkbox" id="lkTrDef" style="margin-top:2px;">
-        <span>英文释义用 MyMemory 翻译成中文，逐行显示在释义下方（勾选「释义（英文）」时随备注一起写入）</span>
+        <span id="lkTrDefDesc">把英文释义用 MyMemory 译成中文，逐行显示在释义下方（随备注一起写入）</span>
       </label>
       <label style="display:flex; align-items:flex-start; gap:6px; font-size:12px; color:var(--gray); cursor:pointer; line-height:1.5;">
         <input type="checkbox" id="lkTrEx" style="margin-top:2px;">
-        <span>中文例句是否翻译后写入（勾上则例句下方显示译文，并一起写入例句栏）</span>
+        <span id="lkTrExDesc">英文例句也附上中文译文后一起写入例句栏</span>
       </label>
     </div>
 
@@ -8740,10 +8744,10 @@ idbGetRaw().then(function(str){
     <div id="lkResult" style="font-size:14px;"></div>
 
     <div id="lkPickWrap" style="display:none; margin-top:10px; border-top:1px dashed var(--border); padding-top:10px;">
-      <div style="font-size:11px; color:#999; margin-bottom:4px;">添加到词库时写入</div>
+      <div id="lkPickHead" style="font-size:11px; color:#999; margin-bottom:4px;">添加到词库时写入（勾选才生效）</div>
       <div style="display:flex; gap:10px; flex-wrap:wrap; font-size:13px;" id="lkPick"></div>
       <button id="lkAdd" class="btn btn-primary btn-block" style="margin-top:10px;">确认添加到词库</button>
-      <div style="font-size:11px; color:#aaa; margin-top:6px;">点击英文释义和例句可以加进资料</div>
+      <div id="lkPickFoot" style="font-size:11px; color:#aaa; margin-top:6px;">点英文释义和例句的白框即可选中，随「确认添加到词库」一起写进资料</div>
     </div>
   </div>
 </div>
@@ -8753,12 +8757,12 @@ idbGetRaw().then(function(str){
 ;(function(){
   'use strict';
   var LS_CACHE='lookup_cache_v2', LS_REC='lookup_recent_v1', LS_TR='def_trans_cache_v1', LS_OPT='lookup_opt_v1';
-  var cache={}, recent=[], trCache={}, opt={trDef:false, trEx:false, aiSimplify:false};
+  var cache={}, recent=[], trCache={}, opt={trDef:false, trEx:false, aiSimplify:false, aiTrans:false};
   var lkHist=[];
   try{ cache=JSON.parse(localStorage.getItem(LS_CACHE)||'{}')||{}; }catch(e){ cache={}; }
   try{ recent=JSON.parse(localStorage.getItem(LS_REC)||'[]')||[]; }catch(e){ recent=[]; }
   try{ trCache=JSON.parse(localStorage.getItem(LS_TR)||'{}')||{}; }catch(e){ trCache={}; }
-  try{ var _o=JSON.parse(localStorage.getItem(LS_OPT)||'{}')||{}; opt.trDef=!!_o.trDef; opt.trEx=!!_o.trEx; opt.aiSimplify=!!_o.aiSimplify; }catch(e){}
+  try{ var _o=JSON.parse(localStorage.getItem(LS_OPT)||'{}')||{}; opt.trDef=!!_o.trDef; opt.trEx=!!_o.trEx; opt.aiSimplify=!!_o.aiSimplify; opt.aiTrans=!!_o.aiTrans; }catch(e){}
   function saveCache(){ try{ localStorage.setItem(LS_CACHE, JSON.stringify(cache)); }catch(e){} }
   function saveRecent(){ try{ localStorage.setItem(LS_REC, JSON.stringify(recent.slice(0,50))); }catch(e){} }
   function saveTr(){ try{ localStorage.setItem(LS_TR, JSON.stringify(trCache)); }catch(e){} }
@@ -9384,7 +9388,53 @@ idbGetRaw().then(function(str){
       cb({ph:ph, audio:audio, defs:defs, example:ex, exs:exs, syns:syns, ants:ants}, null);
     });
   }
+  /* ===== 用我的 AI 代替 MyMemory：开关关闭时下面这些代码完全不参与，原链路一字未动 ===== */
+  function lkSrcName(){ return opt.aiTrans ? '我的 AI' : 'MyMemory'; }
+  /* 在线查询界面里所有中文说明统一在这里维护：开关切换后即时更新，措辞随来源变化 */
+  function syncLkDesc(){
+    var src=lkSrcName();
+    var d=$('lkSrcDesc');       if(d) d.textContent='音标·朗读·例句来自 FreeDictionary；中文翻译由 '+src+' 提供';
+    var u=$('lkUseAi');         if(u) u.checked=!!opt.aiTrans;
+    var td=$('lkTrDefDesc');    if(td) td.textContent='把英文释义用 '+src+' 译成中文，逐行显示在释义下方（随备注一起写入）';
+    var te=$('lkTrExDesc');     if(te) te.textContent='英文例句也附上中文译文后一起写入例句栏';
+    var ph=$('lkPickHead');     if(ph) ph.textContent='添加到词库时写入（勾选才生效）';
+    var pf=$('lkPickFoot');     if(pf) pf.textContent='点英文释义和例句的白框即可选中，随「确认添加到词库」一起写进资料';
+  }
+  /* AI 翻译：与「AI 化简」共用 Worker 地址与请求格式；只返回译文本身。
+     缓存用 AI| 前缀，与 MyMemory 译文缓存互不串；失败返回空串（和 MyMemory 失败时一致）。 */
+  function aiTranslate(q, from, to, cb){
+    var url=lkAiCfg();
+    if(!url){ cb(''); return; }
+    var k='AI|'+from+'|'+to+'|'+q;
+    if(trCache[k]){ cb(trCache[k]); return; }
+    var api=/\/ai\/?$/i.test(url) ? url : (url+'/');
+    var dir=(from==='zh-CN'||from==='zh') ? '中文 → 英文' : '英文 → 中文';
+    var prompt='你是翻译助手。把下面内容从'+dir+'翻译。\n'
+      +'只输出译文本身：不要解释、不要音标、不要词性标注、不要例句、不要引号、不要 markdown 代码块。\n'
+      +'中文→英文时只给最常用的对应英文单词或短语（用于查词典）；英文→中文时给简洁准确的中文。\n'
+      +'内容：'+String(q==null?'':q);
+    var ctrl=(typeof AbortController!=='undefined') ? new AbortController() : null;
+    var timer=setTimeout(function(){ if(ctrl) ctrl.abort(); },30000);
+    fetch(api,{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({messages:[{role:'user',content:prompt}],temperature:0.2,max_tokens:512}),
+      signal:ctrl?ctrl.signal:undefined})
+    .then(function(r){ return r.text().then(function(txt){
+      var d=null; try{ d=JSON.parse(txt); }catch(e){}
+      if(!r.ok) throw new Error('HTTP '+r.status);
+      if(d && d.error) throw new Error(String(d.error.message||d.error));
+      return (d&&d.choices&&d.choices[0]) ? ((d.choices[0].message&&d.choices[0].message.content)||d.choices[0].text||'') : (txt||'');
+    });})
+    .then(function(txt){
+      clearTimeout(timer);
+      var t=String(txt||'').trim().replace(/^```(?:json)?\s*/i,'').replace(/```\s*$/,'').trim();
+      t=t.replace(/^["'「『]|["'」』]$/g,'').trim();
+      if(t && !/^MYMEMORY WARNING/i.test(t)){ trCache[k]=t; saveTr(); cb(t); }
+      else cb('');
+    })['catch'](function(e){ clearTimeout(timer); cb(''); });
+  }
+
   function translate(q, from, to, cb){
+    if(opt.aiTrans){ aiTranslate(q, from, to, cb); return; }
     var k=from+'|'+to+'|'+q;
     if(trCache[k]){ cb(trCache[k]); return; }
     getJSON('https://api.mymemory.translated.net/get?q='+encodeURIComponent(q)+'&langpair='+encodeURIComponent(from+'|'+to), function(d){
@@ -9521,16 +9571,16 @@ idbGetRaw().then(function(str){
       if(cur.audio) h+='<button id="lkSpeak" class="btn" style="padding:5px 10px; font-size:12px;">🔊 朗读</button>';
       h+='</div>';
     }
-    if(cur.cn) h+='<div style="margin:4px 0;"><span style="color:var(--primary); font-weight:600;">中文（MyMemory）</span>：'+esc(cur.cn)+'</div>';
+    if(cur.cn) h+='<div style="margin:4px 0;"><span style="color:var(--primary); font-weight:600;">中文（'+esc(lkSrcName())+'）</span>：'+esc(cur.cn)+'</div>';
     if(cur.defs && cur.defs.length){
       var _defSel=defSelected();
-      h+='<div style="margin-top:6px;"><div style="font-size:11px; color:#999;">英文释义'+(opt.trDef?'（翻译后逐行显示）':'（仅原文写入备注）')+' · 点击白框选中（'+(defPickTouched()?('已选 '+_defSel.length+' 条'):(defPickWantAll()?'已全选':'未选中'))+'）</div>';
+      h+='<div style="margin-top:6px;"><div style="font-size:11px; color:#999;">英文释义'+(opt.trDef?'（中文译文逐行显示）':'（只把原文写入备注）')+' · 点白框选中（'+(defPickTouched()?('已选 '+_defSel.length+' 条'):(defPickWantAll()?'已全选':'未选中'))+'）</div>';
       h+='<label style="display:flex; align-items:flex-start; gap:5px; font-size:12px; color:var(--primary); cursor:pointer; margin:5px 0 2px; line-height:1.5;"><input type="checkbox" id="lkAiSimplify" style="margin-top:2px;" '+(opt.aiSimplify?'checked':'')+'> <span>✨ AI 化简成简短中文释义（写入中文释义栏，不再写入备注）</span></label>';
       cur.defs.forEach(function(d,i){
         var _dk='d'+i, _don=_defSel.indexOf(_dk)>=0;
         h+='<div class="lk-def-item" data-k="'+_dk+'" style="margin:5px 0; padding:8px 10px; border-radius:8px; cursor:pointer; border:1px solid '+(_don?'var(--primary)':'var(--border)')+'; background:'+(_don?'rgba(67,97,238,0.10)':'#fff')+';">'+
            '<span>· '+esc(d)+'</span>'+
-           (opt.trDef ? '<div style="margin-top:3px; color:var(--primary);">'+(cur.defTr&&cur.defTr[i]?esc(cur.defTr[i]):'<span style="color:#bbb;">译文加载中…</span>')+'</div>' : '')+
+           (opt.trDef ? '<div style="margin-top:3px; color:var(--primary);">'+(cur.defTr&&cur.defTr[i]?esc(cur.defTr[i]):'<span style="color:#bbb;">'+(opt.aiTrans?'AI 译文生成中…':'译文加载中…')+'</span>')+'</div>' : '')+
            '</div>';
       });
       h+='</div>';
@@ -9538,13 +9588,13 @@ idbGetRaw().then(function(str){
     var _exAll=exList();
     if(_exAll.length){
       var _exSel=exSelected();
-      h+='<div style="margin-top:6px;"><span style="font-size:11px; color:#999;">例句'+(opt.trEx?'（翻译后写入）':'')+' · 点击白框选中（'+(exPickTouched()?('已选 '+_exSel.length+' 句'):(exPickWantAll()?'已全选':'未选中'))+'）</span>';
+      h+='<div style="margin-top:6px;"><span style="font-size:11px; color:#999;">例句'+(opt.trEx?'（中文译文一起写入）':'')+' · 点白框选中（'+(exPickTouched()?('已选 '+_exSel.length+' 句'):(exPickWantAll()?'已全选':'未选中'))+'）</span>';
       _exAll.forEach(function(o,i){
         var _k=exKey(o,i), _on=_exSel.indexOf(_k)>=0;
         h+='<div class="lk-ex-item" data-k="'+_k+'" style="margin:5px 0; padding:8px 10px; border-radius:8px; cursor:pointer; border:1px solid '+(_on?'var(--primary)':'var(--border)')+'; background:'+(_on?'rgba(67,97,238,0.10)':'#fff')+';">'+
            (o.p?'<span style="font-size:11px; color:var(--primary);">'+esc(o.p)+'. </span>':'')+
            '<span style="font-style:italic;">'+esc(o.t)+'</span>'+
-           (exShowTr() ? '<div style="margin-top:3px; color:var(--primary);">'+(o.p?'<span style="font-size:11px;">'+esc(o.p)+'. </span>':'')+(((o.tr!==undefined&&o.tr!=='')?o.tr:(cur.exTrMap&&cur.exTrMap[exKey(o,i)]))?esc((o.tr!==undefined&&o.tr!=='')?o.tr:cur.exTrMap[exKey(o,i)]):'<span style="color:#bbb;">译文加载中…</span>')+'</div>' : '')+
+           (exShowTr() ? '<div style="margin-top:3px; color:var(--primary);">'+(o.p?'<span style="font-size:11px;">'+esc(o.p)+'. </span>':'')+(((o.tr!==undefined&&o.tr!=='')?o.tr:(cur.exTrMap&&cur.exTrMap[exKey(o,i)]))?esc((o.tr!==undefined&&o.tr!=='')?o.tr:cur.exTrMap[exKey(o,i)]):'<span style="color:#bbb;">'+(opt.aiTrans?'AI 译文生成中…':'译文加载中…')+'</span>')+'</div>' : '')+
            '</div>';
       });
       h+='</div>';
@@ -9553,8 +9603,8 @@ idbGetRaw().then(function(str){
     if(!cur.ph && !cur.cn && !cur.example && !(cur.exs||[]).length) h+='<div style="color:var(--gray);">未查到内容，可改用手机语音朗读。</div>';
     if(cur.cands && cur.cands.length){
       h+='<div style="margin-top:8px; border-top:1px dashed var(--border); padding-top:8px;">'+
-         '<div style="font-size:11px; color:#999; margin-bottom:4px;">中文译文：'+esc(cur.cn)+'</div>'+
-         '<div style="font-size:11px; color:#999; margin-bottom:4px;">下面是译文里的全部英文单词（按原句顺序，含 a / the 等虚词），点一个查看它的音标和例句</div>'+
+         '<div style="font-size:11px; color:#999; margin-bottom:4px;">中文查词的英文结果：'+esc(cur.cn)+'</div>'+
+         '<div style="font-size:11px; color:#999; margin-bottom:4px;">下面是结果里的全部英文单词（按原句顺序，含 a / the 等虚词），点一个查看它的音标和例句</div>'+
          '<div style="display:flex; flex-wrap:wrap; gap:6px;">'+
          cur.cands.map(function(w){ return '<button type="button" class="lk-cand" data-w="'+esc(w)+'" style="padding:5px 10px; font-size:13px; border-radius:14px; border:1px solid '+(cur.word&&w.toLowerCase()===cur.word.toLowerCase()?'var(--primary)':'var(--border)')+'; background:'+(cur.word&&w.toLowerCase()===cur.word.toLowerCase()?'var(--primary)':'#fff')+'; color:'+(cur.word&&w.toLowerCase()===cur.word.toLowerCase()?'#fff':'var(--dark)')+'; cursor:pointer;">'+esc(w)+'</button>'; }).join('')+
          '</div></div>';
@@ -10046,6 +10096,7 @@ idbGetRaw().then(function(str){
     m.style.display='flex'; m.classList.add('show');
     if($('lkTrDef')) $('lkTrDef').checked=!!opt.trDef;
     if($('lkTrEx'))  $('lkTrEx').checked=!!opt.trEx;
+    syncLkDesc();
     render();
     setTimeout(function(){ try{ $('lkInput').focus(); }catch(e){} },100);
   }
@@ -10056,6 +10107,13 @@ idbGetRaw().then(function(str){
     if($('lkClose')) $('lkClose').addEventListener('click', close);
     if($('lkGo')) $('lkGo').addEventListener('click', doQuery);
     if($('lkInput')) $('lkInput').addEventListener('keydown', function(e){ if(e.key==='Enter') doQuery(); });
+    if($('lkUseAi')) $('lkUseAi').addEventListener('change', function(){
+      opt.aiTrans=!!this.checked; saveOpt();
+      syncLkDesc();
+      if(opt.aiTrans && !lkAiCfg()) toast('尚未设置 Worker 地址，请到「⚙️ 设置 → AI 补全」填写');
+      else setTip(opt.aiTrans ? '已开启：中文翻译改由我的 AI 生成，不再调用 MyMemory' : '已关闭：中文翻译恢复用 MyMemory');
+      render();
+    });
     if($('lkTrDef')) $('lkTrDef').addEventListener('change', function(){
       opt.trDef=!!this.checked; saveOpt();
       if(cur && cur.defs && cur.defs.length && opt.trDef && !cur.defTr){
