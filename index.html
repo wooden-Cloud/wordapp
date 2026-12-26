@@ -2166,7 +2166,7 @@ body.theme-dark .swp-card{ background:#353b48; }
       </label>
     </div>
     <div style="font-size:11px;color:var(--gray);line-height:1.6;margin:0 0 10px 0;">
-      开启：记忆词历（背诵记录 / 续期）与时间词历一起上传，下载时按云端还原；关闭：上传不含词历、下载时不覆盖本地词历（本地词历保持不变）。只影响云存档，本地导出导入与备份不受影响。
+      开启：记忆词历（背诵记录 / 续期）与时间词历一起上传，下载后按云端还原；关闭：上传不含词历、下载不动本地词历。状态栏会显示本次同步的词历条数。只影响云存档，本地导出导入不受影响。
     </div>
     <input class="cloud-input" id="cloudGistId" type="text" placeholder="Gist ID（留空=新建）" autocomplete="off" spellcheck="false">
     <div class="cloud-token-wrap">
@@ -8724,9 +8724,11 @@ document.addEventListener('keydown', e=>{
 const CLOUD_API = 'https://api.github.com';
 const CLOUD_FILE = '__wordtool_save__';
 
-/* ===== 云存档「词历随云存档」开关（本机偏好，不写进云端存档） =====
+/* ===== 云存档「词历随云存档」重做 =====
    词历三个字段：history（记忆词历背诵时间戳）、hExt（续期偏移）、tHist（时间词历进入时间）。
-   开启 = 现状（整体导出/整体覆盖）；关闭 = 上传剔除这三个字段，下载时保留本地词历不动。 */
+   除了 words 内嵌字段，上传时额外写一份独立段落 wordHistory = [{id,en,history,hExt,tHist}]，
+   下载时按它显式回填：即使 words 内字段被任何环节动过，词历也能跨浏览器完整还原。
+   开启 = 上传带词历、下载按云端还原；关闭 = 上传剔除词历、下载保留本地词历不动。 */
 const CLOUD_HIST_KEY = 'wordtool_cloud_hist_v1';
 const CLOUD_HIST_FIELDS = ['history', 'hExt', 'tHist'];
 function cloudHistOn(){
@@ -8737,21 +8739,58 @@ function setCloudHist(on){
   try { var hs = document.getElementById('cloudHistSwitch'); if (hs) hs.checked = !!on; } catch(e){}
   try { cloudSetStatus(on ? '☁️ 词历已设为随云存档上传与下载' : '☁️ 词历已设为不随云存档：上传不含词历，下载保持本地词历不变', ''); } catch(e){}
 }
-// 冷启动即回填开关，刷新后 UI 与实际口径一致（不依赖打开设置面板）
+// 冷启动即回填开关（刷新/换浏览器后 UI 与实际口径一致，不依赖打开设置面板）
 (function(){ try { var hs = document.getElementById('cloudHistSwitch'); if (hs) hs.checked = cloudHistOn(); } catch(e){} })();
-// 只在上传用的副本上剔除，绝不动内存 DB
+function histHasData(w){
+  if(!w) return false;
+  return (Array.isArray(w.history) && w.history.length > 0) || (Number(w.hExt) > 0) || (Number(w.tHist) > 0);
+}
+// 抽取独立词历段落（深拷贝，绝不改内存 DB）
+function collectWordHistory(db){
+  var out = [];
+  (((db && Array.isArray(db.words)) ? db.words : [])).forEach(function(w){
+    if(!w || !histHasData(w)) return;
+    var it = { id: String(w.id||''), en: String(w.en||'') };
+    CLOUD_HIST_FIELDS.forEach(function(k){
+      if(w[k] !== undefined){ try{ it[k] = JSON.parse(JSON.stringify(w[k])); }catch(e){ it[k] = w[k]; } }
+    });
+    out.push(it);
+  });
+  return out;
+}
+// 只在上传副本上剔除，绝不动内存 DB
 function cloudStripHist(payload){
   if(payload && Array.isArray(payload.words)){
     payload.words.forEach(function(w){ if(w) CLOUD_HIST_FIELDS.forEach(function(k){ delete w[k]; }); });
   }
   return payload;
 }
-// 上传体积与上传内容共用同一个副本构造，保证显示与实际一致
+// 上传体积显示与实际上传内容共用同一副本构造
 function cloudPayload(){
   var p = cloudStamp(DB);
-  return cloudHistOn() ? p : cloudStripHist(p);
+  if(!cloudHistOn()){ cloudStripHist(p); p.wordHistory = []; }
+  else p.wordHistory = collectWordHistory(DB);
+  return p;
 }
-// 开关关闭时下载：云端词历字段一律换成当前本地该词的值（本地没有就删掉），其余仍整体覆盖
+// 下载时把独立词历段落显式回填到待覆盖的 words（id 优先，en 小写兜底），返回命中条数
+function applyWordHistory(words, hist){
+  var n = 0;
+  if(!Array.isArray(words) || !Array.isArray(hist) || !hist.length) return n;
+  var byId = {}, byEn = {};
+  words.forEach(function(w){ if(!w) return; if(w.id) byId[String(w.id)] = w; var k = String(w.en||'').trim().toLowerCase(); if(k && !byEn[k]) byEn[k] = w; });
+  hist.forEach(function(h){
+    if(!h) return;
+    var w = byId[String(h.id||'')] || byEn[String(h.en||'').trim().toLowerCase()];
+    if(!w) return;
+    var hit = false;
+    CLOUD_HIST_FIELDS.forEach(function(k){
+      if(h[k] !== undefined){ try{ w[k] = JSON.parse(JSON.stringify(h[k])); }catch(e){ w[k] = h[k]; } hit = true; }
+    });
+    if(hit) n++;
+  });
+  return n;
+}
+// 关闭时：云端词历字段一律换成当前本地该词的值（本地没有就删掉），其余仍整体覆盖
 function cloudKeepLocalHist(next, localDB){
   if(!next || !Array.isArray(next.words)) return next;
   var map = {};
@@ -8918,6 +8957,7 @@ async function cloudUpload() {
   cloudSetStatus('正在上传…');
   try {
     var payload = cloudPayload();
+    var histCount = (payload.wordHistory || []).length;
     try { payload.guideNotes = loadGuideNotes(); } catch (e) {}
     try { if (typeof cloudCfg === 'function') payload.aiCfg = cloudCfg(); } catch (e) {}
     var body = { public: false, files: {}, description: '单词背诵工具云存档（自动同步，勿手动修改）' };
@@ -8963,7 +9003,7 @@ async function cloudUpload() {
       (payload.affixes ? payload.affixes.length : 0) +
       (payload.derivatives ? payload.derivatives.length : 0 ? ' / 含词缀衍生' : '') ;
     cloudSetStatus('☁️ 云存档已上传（全部数据已导出：' + new Date(payload._savedAt).toLocaleString() + '）'
-      + (cloudHistOn() ? '；已含词历' : '；按设置不含词历'), 'ok');
+      + (cloudHistOn() ? '；已含词历 ' + histCount + ' 条' : '；按设置不含词历'), 'ok');
     try { refreshCloudUsage(); } catch (e) {}
     showToast('云存档已上传');
   } catch (e) {
@@ -8985,7 +9025,15 @@ async function cloudDownload() {
     var j = await res.json();
     var file = j.files && j.files[CLOUD_FILE];
     if (!file || !file.content) throw new Error('该存档内容为空，请先上传云存档');
-    var remote = JSON.parse(file.content);
+    // Gist 单文件超过 1MB 时 GET 会返回 truncated（content 被截断），改从 raw_url 取完整内容
+    var rawText = file.content;
+    if (file.truncated && file.raw_url) {
+      try {
+        var rr = await fetch(file.raw_url, { headers: cfg.token ? { 'Authorization': 'Bearer ' + cfg.token } : {} });
+        if (rr.ok) { var rt = await rr.text(); if (rt && rt.length > rawText.length) rawText = rt; }
+      } catch (_rawErr) {}
+    }
+    var remote = JSON.parse(rawText);
     if (!remote || typeof remote !== 'object') throw new Error('存档格式错误');
     // 覆盖前备份本地当前全部数据，键名固定，多次备份只保留最近一份
     try { localStorage.setItem('wordtool_cloud_backup', JSON.stringify(cloudStamp(DB))); } catch (e) {}
@@ -8998,8 +9046,10 @@ async function cloudDownload() {
     });
     // 兜底：旧版存档若缺少 words 字段，视为无效
     if (!Array.isArray(next.words)) throw new Error('存档格式错误');
-    // 关闭「词历随云存档」时，云端词历一律不覆盖本地（本地词历完整保留）
-    if (!cloudHistOn()) cloudKeepLocalHist(next, DB);
+    // 词历：开启时按独立段落显式回填（双保险）；关闭时保留本地词历不动
+    var histRestored = 0;
+    if (cloudHistOn()) histRestored = applyWordHistory(next.words, remote.wordHistory);
+    else cloudKeepLocalHist(next, DB);
     DB = next;
     migrateData();
     saveDBNow();
@@ -9007,10 +9057,11 @@ async function cloudDownload() {
     try { if (remote.aiCfg && typeof saveCfg === 'function') { saveCfg({url: remote.aiCfg.url, model: remote.aiCfg.model}); if (typeof restoreAiCfg === 'function') restoreAiCfg(); } } catch (e) {}
     try { localStorage.removeItem('wordtool_cloud_backup'); } catch (e) {}
     renderHome();
+    // 下载后立刻重画词历两个页面：停在词历页时不用来回切页才能看到还原结果
     try { if (typeof renderHistory === 'function') renderHistory(); if (typeof renderTimeHistory === 'function') renderTimeHistory(); } catch (e) {}
     var savedAt = remote._savedAt ? new Date(remote._savedAt).toLocaleString() : '未知时间';
     cloudSetStatus('⬇️ 云存档已下载并【整体覆盖】本地全部数据（存档时间：' + savedAt + '，共 ' + DB.words.length + ' 个单词）'
-      + (cloudHistOn() ? '；词历已按云端还原' : '；词历保持本地不变'), 'ok');
+      + (cloudHistOn() ? '；词历已按云端还原 ' + histRestored + ' 条' : '；词历保持本地不变'), 'ok');
     try { refreshCloudUsage(); } catch (e) {}
     showToast('云存档已下载并覆盖本地');
   } catch (e) {
