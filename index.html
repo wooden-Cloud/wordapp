@@ -2446,19 +2446,24 @@ body.theme-dark .swp-card{ background:#353b48; }
       </div>
       <div class="paste-tip">
         <div style="font-size:13px; font-weight:600; margin-bottom:6px;">📌 格式说明</div>
-        <div>每行一个单词，用 <b>空格 / 制表符</b> 分隔三部分：</div>
+        <div>每行一个单词，用 <b>空格 / 制表符</b> 分隔「单词 词性 释义」：</div>
         <div class="paste-tip-example">apple n. 苹果</div>
         <div class="paste-tip-example">abandon v. 放弃；中止</div>
-        <div class="paste-tip-example">beautiful adj. 美丽的</div>
-        <div style="margin-top:6px; font-size:12px; opacity:0.85;">支持 <b>中英文括号 ()</b>；词性可省略（默认 n.）；多个释义用「；」「;」「/」分隔。</div>
+        <div class="paste-tip-example">plant n. 植物；花草 / v. 种植</div>
+        <div style="margin-top:6px; font-size:12px; opacity:0.85;"><b>不同词性用「 / 」隔开</b>（斜杠前后留空格，后面的词性段可省略单词）；<b>同一词性的多个释义用「；」或「;」隔开</b>。词性可省略（默认 n.）；支持 <b>中英文括号 ()</b>。</div>
+        <div style="margin-top:6px; font-size:12px; opacity:0.85;">开启下方「✨ AI 补齐」后，每行只写英文即可，词性与中文由 AI 补；已写了词性+中文的行原样不动。</div>
       </div>
+      <label style="display:flex; align-items:flex-start; gap:6px; font-size:12px; color:var(--gray); cursor:pointer; line-height:1.5; margin-bottom:10px;">
+        <input type="checkbox" id="pasteAiFill" style="margin-top:2px;">
+        <span>✨ AI 补齐：开启后「粘贴内容」只需填英文（一行一个），点「🔍 预览解析结果」时由我的 AI 自动补常见词性及对应中文释义；同一词性内的多个释义要求语义不同，不堆同义/近义词</span>
+      </label>
       <div class="form-group" style="margin-bottom:8px;">
         <label>粘贴内容</label>
-        <textarea id="pasteInput" class="paste-area" placeholder="把 AI 整理好的单词表粘贴到这里，每行一个：&#10;ambiguous adj. 模棱两可的；含糊不清的&#10;benefit n. 益处；好处 v. 有益于&#10;beneath prep. 在…下面"></textarea>
+        <textarea id="pasteInput" class="paste-area" placeholder="把 AI 整理好的单词表粘贴到这里，每行一个：&#10;ambiguous adj. 模棱两可的；含糊不清的&#10;plant n. 植物；花草 / v. 种植&#10;beneath prep. 在…下面"></textarea>
       </div>
       <div id="pastePreview" style="display:none;"></div>
       <div style="display:flex; gap:10px; margin-bottom:12px;">
-        <button class="btn btn-outline" style="flex:1;" onclick="parsePasteInput()">🔍 预览解析结果</button>
+        <button class="btn btn-outline" style="flex:1;" id="pastePreviewBtn" onclick="parsePasteInput()">🔍 预览解析结果</button>
         <button class="btn btn-outline" style="flex:1; color:var(--danger); border-color:var(--danger);" onclick="clearPasteInput()">清空</button>
       </div>
       <button class="btn btn-primary btn-block" id="btnImportPaste" onclick="doPasteImport()" disabled>开始导入</button>
@@ -3736,46 +3741,51 @@ const PASTE_POS_LIST = ['n.','v.','vt.','vi.','adj.','adv.','prep.','conj.','pro
 // 把一行文本解析为 {en, pos, cn}，解析失败返回 {error}
 function parsePasteLine(raw){
   let line = raw.replace(/^[\s\-\d\.\)\]、，,．.]+/, '').trim(); // 去掉行首序号 1. / 1) / - / 1、
-  if(!line) return { error:true, msg:'空行', raw:raw };
+  if(!line) return [{ error:true, msg:'空行', raw:raw }];
   // 去掉中文括号里的注释，如 abandon 放弃(某事) → abandon 放弃
   line = line.replace(/[（(][^）)]*[）)]/g, ' ').trim();
-  if(!line) return { error:true, msg:'空行', raw:raw };
+  if(!line) return [{ error:true, msg:'空行', raw:raw }];
 
-  // 按空白切分
-  const parts = line.split(/\s+/);
-  if(parts.length < 2){
-    return { error:true, msg:'至少需要「单词 + 释义」两部分', raw:raw };
-  }
+  // 新格式：不同词性用「 / 」隔开（斜杠至少一侧有空格，避免误伤 and/or 这类词）；
+  // 同一词性的多个释义用「；」或「;」隔开，原样交给导入端拆分。
+  // 例：plant n. 植物；花草 / v. 种植 → plant 的 n. 块与 v. 块
+  const segs = line.split(/\s+\/\s*|\s*\/\s+/).map(s => s.trim()).filter(Boolean);
+  if(!segs.length) return [{ error:true, msg:'空行', raw:raw }];
 
-  let en = parts[0];
-  let pos = 'n.';
-  let cnStart = 1;
+  const out = [];
+  let baseEn = ''; // 首个词性段还原后的原形，供后续省略单词的词性段继承
+  segs.forEach(function(seg){
+    const parts = seg.split(/\s+/);
+    if(parts.length < 2){ out.push({ error:true, msg:'至少需要「单词 + 释义」两部分', raw:raw }); return; }
 
-  // 判断第二部分是不是词性
-  const second = parts[1].toLowerCase();
-  const matchedPos = PASTE_POS_LIST.find(p => second === p || second === p.replace('.',''));
-  if(matchedPos){
-    pos = matchedPos;
-    cnStart = 2;
-  } else {
-    // 第二部分不是词性，视为释义的一部分（整个后面当释义）
-    cnStart = 1;
-  }
+    let en, pos, cnStart, inherited = false;
+    const first = parts[0].toLowerCase();
+    const posHit = PASTE_POS_LIST.find(p => first === p || first === p.replace('.',''));
+    if(posHit){
+      // 「v. 种植」：本段省略英文单词，继承前面段的单词
+      if(!baseEn){ out.push({ error:true, msg:'词性段前缺少英文单词', raw:raw }); return; }
+      en = baseEn; pos = posHit; cnStart = 1; inherited = true;
+    } else {
+      en = parts[0]; pos = 'n.'; cnStart = 1;
+      if(!en.match(/[a-zA-Z]/)){ out.push({ error:true, msg:'未识别到英文单词', raw:raw }); return; }
+      const second = parts[1].toLowerCase();
+      const matchedPos = PASTE_POS_LIST.find(p => second === p || second === p.replace('.',''));
+      if(matchedPos){ pos = matchedPos; cnStart = 2; }
+    }
 
-  const cn = parts.slice(cnStart).join(' ').trim();
-  if(!cn){
-    return { error:true, msg:'缺少中文释义', raw:raw };
-  }
-  if(!en.match(/[a-zA-Z]/)){
-    return { error:true, msg:'未识别到英文单词', raw:raw };
-  }
+    const cn = parts.slice(cnStart).join(' ').trim();
+    if(!cn){ out.push({ error:true, msg:'缺少中文释义', raw:raw }); return; }
 
-  // 根据词形反推词性，并还原原形 + 抽取变式（用于变式归并）
-  // 例：went v. 去 / apples n. 苹果（复数）/ bigger adj. 更大的 / running v. 跑
-  const inflGuess = guessInflection(en, pos);
-  const result = { en: inflGuess.base, pos: pos, cn: cn };
-  if(inflGuess.infl) result.infl = inflGuess.infl;
-  return result;
+    // 根据词形反推原形 + 抽取变式（用于变式归并）；继承段不再反推，避免注入多余变式
+    // 例：went v. 去 / apples n. 苹果（复数）/ bigger adj. 更大的
+    const inflGuess = inherited ? null : guessInflection(en, pos);
+    const base = inflGuess ? inflGuess.base : en;
+    const item = { en: base, pos: pos, cn: cn };
+    if(inflGuess && inflGuess.infl) item.infl = inflGuess.infl;
+    if(!baseEn) baseEn = base;
+    out.push(item);
+  });
+  return out;
 }
 
 // 根据单词形态猜测原形、词性与变式，供导入时变式归并使用
@@ -4000,8 +4010,99 @@ function restoreVerbEd(lc){
   return lc.slice(0,-2);
 }
 
-// 预览解析结果
+/* ===== 粘贴导入「✨ AI 补齐」开关：只切状态 + 记忆 + placeholder，不动解析/导入 ===== */
+(function(){
+  var KEY = 'paste_ai_fill_v1';
+  var sw = document.getElementById('pasteAiFill');
+  var inp = document.getElementById('pasteInput');
+  if(!sw) return;
+  var PH_OFF = inp ? inp.getAttribute('placeholder') : '';
+  var PH_ON = '每行只填一个英文单词，点「🔍 预览解析结果」后 AI 自动补词性与中文：\napple\nplant\nbeneath';
+  function apply(){
+    if(inp) inp.setAttribute('placeholder', sw.checked ? PH_ON : PH_OFF);
+  }
+  try{ sw.checked = localStorage.getItem(KEY) === '1'; }catch(e){}
+  apply();
+  sw.addEventListener('change', function(){
+    try{ localStorage.setItem(KEY, sw.checked ? '1' : '0'); }catch(e){}
+    window.__pasteAiNote = '';
+    apply();
+  });
+})();
+
+/* 开关开启时：先让 AI 把「只写了英文」的行补成上一轮的新格式写回文本框，
+   再走原来的解析/预览/导入链路；已有「词性 + 中文」的行一个都不碰。 */
 function parsePasteInput(){
+  var sw = document.getElementById('pasteAiFill');
+  if(!sw || !sw.checked){ window.__pasteAiNote = ''; renderPastePreview(); return; }
+  if(window.__pasteAiRunning) return;
+
+  const input = document.getElementById('pasteInput');
+  const lines = input.value.split(/\r?\n/);
+  const need = [];
+  lines.forEach(function(ln, i){
+    if(!ln.trim()) return;
+    var probe = parsePasteLine(ln);
+    // 已有词性 + 对应中文释义 → 不用补，原样保留
+    if(probe.some(function(r){ return !r.error && /[\u4e00-\u9fa5]/.test(String(r.cn||'')); })) return;
+    var en = String(ln).replace(/^[\s\-\d\.\)\]、，,．.]+/, '').trim()
+      .replace(/[（(][^）)]*[）)]/g, ' ').trim();
+    if(en && !/[\u4e00-\u9fa5]/.test(en)) need.push({ i:i, en:en });
+  });
+  if(!need.length){ window.__pasteAiNote = ''; renderPastePreview(); return; }
+
+  const prevBtn = document.getElementById('pastePreviewBtn');
+  const impBtn  = document.getElementById('btnImportPaste');
+  const preview = document.getElementById('pastePreview');
+  var _t = prevBtn ? prevBtn.textContent : '';
+  window.__pasteAiRunning = true;
+  if(prevBtn){ prevBtn.disabled = true; prevBtn.textContent = '⏳ AI 补齐中…'; }
+  if(impBtn) impBtn.disabled = true;
+  window.__pasteParsed = [];
+
+  var done = function(){
+    window.__pasteAiRunning = false;
+    if(prevBtn){ prevBtn.disabled = false; prevBtn.textContent = _t || '🔍 预览解析结果'; }
+  };
+  var fail = function(msg){
+    window.__pasteAiNote = '';
+    window.__pasteParsed = [];
+    if(impBtn) impBtn.disabled = true;
+    preview.innerHTML = '<div class="pp-line pp-err">❌ AI 补齐失败：' + String(msg||'') + '。可关闭「✨ AI 补齐」按原格式粘贴。</div>';
+    preview.style.display = 'block';
+    try{ showToast('AI 补齐失败：' + String(msg||'')); }catch(e){}
+  };
+  if(typeof window.aiCompletePasteWords !== 'function'){
+    done(); fail('AI 组件未就绪'); return;
+  }
+  window.aiCompletePasteWords(need.map(function(x){ return x.en; })).then(function(res){
+    var map = {};
+    (res||[]).forEach(function(r){
+      var k = String(r.en||'').trim().toLowerCase();
+      if(k && r.poses && r.poses.length) map[k] = r.poses;
+    });
+    var filled = 0, missing = 0;
+    need.forEach(function(x){
+      var poses = map[x.en.toLowerCase()];
+      if(!poses){ missing++; return; }
+      var segs = poses.map(function(p){ return p.pos + ' ' + p.meaning; });
+      lines[x.i] = x.en + ' ' + segs.join(' / ');
+      filled++;
+    });
+    if(filled > 0) input.value = lines.join('\n');
+    var note = '✨ AI 已补齐 ' + filled + ' 个单词的常见词性及中文释义，可直接在上方修改后再导入';
+    if(missing) note += '；⚠️ ' + missing + ' 个词 AI 未返回，已保留原文';
+    window.__pasteAiNote = note;
+    done();
+    renderPastePreview();
+  }, function(err){
+    done();
+    fail(err && err.message ? err.message : err);
+  });
+}
+
+// 预览解析结果（原 parsePasteInput 主体，逻辑一字未改，仅开头拼接 AI 补齐提示）
+function renderPastePreview(){
   const text = document.getElementById('pasteInput').value;
   const preview = document.getElementById('pastePreview');
   const btn = document.getElementById('btnImportPaste');
@@ -4017,17 +4118,19 @@ function parsePasteInput(){
   const errs = [];
   lines.forEach((ln, i) => {
     if(!ln.trim()) return;
-    const r = parsePasteLine(ln);
-    if(r.error){
-      errs.push({ idx:i+1, msg:r.msg, raw:ln });
-    } else {
-      ok.push(r);
-    }
+    const rs = parsePasteLine(ln);
+    rs.forEach(function(r){
+      if(r.error){ errs.push({ idx:i+1, msg:r.msg, raw:ln }); }
+      else { ok.push(r); }
+    });
   });
 
   window.__pasteParsed = ok; // 暂存供导入使用
 
   let html = '';
+  if(window.__pasteAiNote){
+    html += '<div style="margin-bottom:8px; font-size:12px; color:var(--primary); background:rgba(108,92,231,0.08); padding:6px 10px; border-radius:8px;">' + window.__pasteAiNote + '</div>';
+  }
   if(ok.length > 0){
     html += `<div style="margin-bottom:8px;"><b class="pp-ok">✅ 可导入 ${ok.length} 个</b></div>`;
     html += ok.slice(0, 20).map(it =>
@@ -4091,11 +4194,20 @@ function doPasteImport(){
 
     // 同英文 → 按词性并入已有单词（同词性合并释义，不同词性新增词性块），分组照旧累加
     const exists = findWordByEn(en);
-    if(exists){
-      // 选择「无分组」时不清空已有分组，仅跳过本次分组累加
-      addWordToGroups(exists, groupId ? [groupId, ...getWordGroupIds(exists)] : getWordGroupIds(exists));
-      const merged = mergePasteIntoWord(exists, it);
-      if(merged){ mergeCount++; } else { duplicateCount++; }
+    // 同一行用「 / 」拆出的后续词性段：并入本次刚新建的单词，仍算 1 个新词
+    const inNew = !exists ? newWords.find(x => x.en === en) : null;
+    if(exists || inNew){
+      const target = exists || inNew;
+      if(exists){
+        // 选择「无分组」时不清空已有分组，仅跳过本次分组累加
+        addWordToGroups(target, groupId ? [groupId, ...getWordGroupIds(target)] : getWordGroupIds(target));
+        const merged = mergePasteIntoWord(target, it);
+        if(merged){ mergeCount++; } else { duplicateCount++; }
+      } else {
+        if(groupId && !getWordGroupIds(target).includes(String(groupId)))
+          addWordToGroups(target, [groupId, ...getWordGroupIds(target)]);
+        mergePasteIntoWord(target, it);
+      }
       return;
     }
 
@@ -9806,6 +9918,68 @@ idbGetRaw().then(function(str){
   else bind();
   window.aiFillWord = doAiFill;
   window.openAiSettings = openSettings;
+
+  /* ---- 粘贴导入「AI 补齐」：只补纯英文行的常见词性 + 中文释义 ----
+     入参：英文单词数组；返回 [{en, poses:[{pos,meaning}]}]
+     在 IIFE 内复用 callAI / cfg，请求格式与其余 AI 功能完全一致。 */
+  var PASTE_AI_POS = ['n.','v.','vt.','vi.','adj.','adv.','prep.','conj.','pron.','num.','int.','art.','abbr.'];
+  function normAiPos(v){
+    var t = String(v||'').trim().toLowerCase().replace(/[.。]/g,'').trim();
+    if(!t) return '';
+    var map = {noun:'n.',verb:'v.',adjective:'adj.',adverb:'adv.',preposition:'prep.',conjunction:'conj.',pronoun:'pron.',numeral:'num.',interjection:'int.',article:'art.',abbreviation:'abbr.'};
+    if(map[t]) t = map[t]; else t = t + '.';
+    return PASTE_AI_POS.indexOf(t) >= 0 ? t : '';
+  }
+  function parseAiArr(txt){
+    var t = String(txt||'').trim();
+    t = t.replace(/^```(?:json)?\s*/i,'').replace(/```\s*$/,'').trim();
+    var a = t.indexOf('['), b = t.lastIndexOf(']');
+    if(a >= 0 && b > a) t = t.slice(a, b+1);
+    var d = JSON.parse(t);
+    if(!Array.isArray(d)){
+      if(d && Array.isArray(d.items)) d = d.items;
+      else if(d && Array.isArray(d.words)) d = d.words;
+      else throw new Error('返回不是数组');
+    }
+    return d;
+  }
+  window.aiCompletePasteWords = function(words){
+    words = (words||[]).map(function(x){ return String(x||'').trim(); }).filter(Boolean);
+    if(!words.length) return Promise.resolve([]);
+    var prompt = '你是英语词典助手。下面给你一组英文单词，请为每个单词补充「最常见词性 + 对应中文释义」。\n'
+      + '只输出 JSON 数组，不要任何解释、不要 markdown 代码块。\n'
+      + '格式：[{"en":"plant","poses":[{"pos":"n.","meaning":"植物；工厂"},{"pos":"v.","meaning":"种植"}]}]\n'
+      + '规则：\n'
+      + '1. pos 只能是 n. v. vt. vi. adj. adv. prep. conj. pron. num. int. art. abbr. 之一；每个单词只给 1~3 个最常用词性，不要生僻词性。\n'
+      + '2. meaning 是该词性下的中文释义。同一词性若有多个义项，用「；」分隔，且这些义项必须语义明显不同：严禁同义反复、严禁近义词堆叠（例如不要写「美丽；漂亮」「中止；停止」「高兴；快乐」），同一词性内的释义要求尽量都不同，只保留区分度高的义项。\n'
+      + '3. 每条释义简短，不要解释性长句、不要例句、不要英文、不要词性前缀；不要在释义里写「/」。\n'
+      + '4. en 原样回填我给的英文单词，不要改写、不要加音标、不要加复数或时态还原。\n'
+      + '5. 只输出我给出的这些单词，按原顺序，不新增、不遗漏；数组长度必须与单词数一致。\n'
+      + '单词列表（共 ' + words.length + ' 个）：\n' + words.join('\n');
+    return callAI([{role:'user',content:prompt}], {max_tokens:4096, temperature:0.2}).then(function(txt){
+      var arr = parseAiArr(txt);
+      var out = [];
+      arr.forEach(function(it){
+        if(!it || typeof it!=='object') return;
+        var en = String(it.en||it.word||'').trim();
+        if(!en) return;
+        var poses = Array.isArray(it.poses) ? it.poses : (Array.isArray(it.meanings) ? it.meanings : []);
+        var clean = [];
+        poses.forEach(function(p){
+          if(!p || typeof p!=='object') return;
+          var pos = normAiPos(p.pos);
+          var mean = String(p.meaning||p.cn||'').trim()
+            .replace(/[（(][^）)]*[）)]/g,' ')
+            .replace(/\//g,'；')
+            .replace(/^[a-z]+\.\s*/i,'')
+            .replace(/；+/g,'；').replace(/^；|；$/g,'').trim();
+          if(pos && mean) clean.push({pos:pos, meaning:mean});
+        });
+        if(clean.length) out.push({en:en, poses:clean});
+      });
+      return out;
+    });
+  };
 })();
 
   if(!window._phCopyBound){
