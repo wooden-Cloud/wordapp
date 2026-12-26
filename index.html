@@ -944,6 +944,46 @@ body.theme-dark .history-item .hi-extend:hover{ border-color:var(--success); col
 body.theme-dark .history-item,
 body.theme-dark .history-head{ background:#353b48; }
 body.theme-dark .history-item .hi-time{ background:#2d3436; }
+/* ===== 词历：每个模块独立的网格模式 + 快速背诵 ===== */
+.hist-quick{ padding:2px 2px 6px; overflow-x:auto; -webkit-overflow-scrolling:touch; scrollbar-width:none; }
+.hist-quick::-webkit-scrollbar{ display:none; }
+/* 网格模式：4 列，只显示英文；日期分组标题与空态跨满整行 */
+.hist-pane.hist-grid #historyList,
+.hist-pane.hist-grid #timeHistList{
+  display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:6px; align-content:start;
+}
+.hist-pane.hist-grid #historyList > .history-day-group,
+.hist-pane.hist-grid #timeHistList > .history-day-group,
+.hist-pane.hist-grid #historyList > .empty-state,
+.hist-pane.hist-grid #timeHistList > .empty-state{ grid-column:1/-1; }
+.hist-pane.hist-grid .history-item{
+  margin:0; padding:7px 3px; min-width:0; box-sizing:border-box;
+  display:flex; align-items:center; justify-content:center;
+  border:1px solid var(--border); border-radius:8px; box-shadow:none; overflow:hidden;
+}
+.hist-pane.hist-grid .history-item .hi-main{ width:100%; min-width:0; }
+.hist-pane.hist-grid .history-item .hi-en{
+  font-size:12px; font-weight:600; width:100%; text-align:center; line-height:1.4;
+  overflow:hidden; text-overflow:ellipsis; white-space:nowrap; word-break:normal;
+}
+.hist-pane.hist-grid .history-item .hi-main > :not(.hi-en){ display:none !important; }
+/* 与单词页方格布局同口径：只让边框随等级变色，主体白底、黑字 */
+.hist-pane.hist-grid .history-item[data-lv="0"]{ --lv-bd:#ddd; }
+.hist-pane.hist-grid .history-item[data-lv="1"]{ --lv-bd:#a5d6a7; }
+.hist-pane.hist-grid .history-item[data-lv="2"]{ --lv-bd:#90caf9; }
+.hist-pane.hist-grid .history-item[data-lv="3"]{ --lv-bd:#ce93d8; }
+.hist-pane.hist-grid .history-item[data-lv="4"]{ --lv-bd:#ffb74d; }
+.hist-pane.hist-grid .history-item[data-lv="5"]{ --lv-bd:#ef9a9a; }
+.hist-pane.hist-grid .history-item[data-lv="6"]{ --lv-bd:#80cbc4; }
+.hist-pane.hist-grid .history-item[data-lv="7"]{ --lv-bd:#ff8c00; }
+.hist-pane.hist-grid .history-item[data-lv]{ border-color:var(--lv-bd); }
+/* 快速背诵：英文右侧勾选框 */
+.hist-q-check-wrap{ display:none; align-items:center; }
+.hist-q-check{ width:14px; height:14px; margin:0; cursor:pointer; }
+.hist-pane.hist-grid.hist-quick .history-item > .hist-q-check-wrap{
+  display:flex !important; flex:0 0 auto; align-items:center; margin-left:3px;
+}
+.hist-pane.hist-grid.hist-quick .history-item .hi-main{ width:auto; flex:1 1 auto; }
 .empty-state .empty-icon { font-size:48px; margin-bottom:12px; }
 
 /* 提示 */
@@ -1645,7 +1685,8 @@ body.theme-dark .phrase-lookup-close{ color:#b2bec3; }
         <button id="orderLevelBtn" class="order-btn" title="按熟练度排序（再次点击切换升/降）">熟练度 <span id="orderLevelArrow" style="font-size:11px;">↑</span></button>
         <button id="orderContentBtn" class="order-btn" title="点击只显示有内容的单词，按内容完整度由高到低（短语3+例句2+备注1）">📝 内容 <span id="orderContentArrow" style="font-size:11px;">↓</span></button>
       </div>
-      <button class="btn btn-sm btn-outline" id="wordsMultiEnter" onclick="enterMultiSel()">☑️ 批量删除单词</button>
+      <button class="btn btn-sm btn-outline" id="wordsSimpleBtn" style="margin-left:0;" title="简约模式：每词只显示英文，4 列紧凑排列，一页 25 行">▦</button>
+      <button class="btn btn-sm btn-outline" id="wordsMultiEnter" onclick="enterMultiSel()">批量删除</button>
     </div>
     <div class="words-multisel-bar" id="wordsMultiBar">
       <span class="info" id="wordsMultiInfo">已选 0 个</span>
@@ -1663,6 +1704,18 @@ body.theme-dark .phrase-lookup-close{ color:#b2bec3; }
 .wpl-pager button:disabled{opacity:.35;cursor:default;}
 .wpl-pager button.cur{background:var(--primary);color:#fff;border-color:var(--primary);font-weight:700;}
 .wpl-info{font-size:12px;color:var(--gray);padding:0 6px;}
+/* 单词页分页器：统计信息独占一行，翻页按钮独占一行（短语页分页器不受影响） */
+.wpl-pager.wpl-pager-words{flex-direction:column;flex-wrap:nowrap;align-items:stretch;gap:8px;}
+/* 按钮行不换行：超出部分左右滑动，尾部不会再被挤到下一行 */
+.wpl-pager.wpl-pager-words > .wpl-btns{
+  display:flex; align-items:center; justify-content:flex-start;
+  gap:6px; flex-wrap:nowrap; width:100%;
+  overflow-x:auto; overflow-y:hidden;
+  -webkit-overflow-scrolling:touch; overscroll-behavior-x:contain;
+  scrollbar-width:none; padding:2px 2px 6px;
+}
+.wpl-pager.wpl-pager-words > .wpl-btns::-webkit-scrollbar{ display:none; }
+.wpl-pager.wpl-pager-words > .wpl-btns > *{ flex:0 0 auto; }
 .hydrate-banner{margin:10px 0;padding:11px 14px;border-radius:10px;font-size:13px;
   background:#fff7e6;border:1px solid #ffd591;color:#874d00;}
 [data-theme="dark"] .hydrate-banner{background:#3a2b12;border-color:#7a5a1e;color:#ffd591;}
@@ -1699,8 +1752,108 @@ body.theme-dark .phrase-lookup-close{ color:#b2bec3; }
   border-radius:9px;font-size:14px;background:#fff;color:var(--dark);outline:none;}
 .cs-count-note{font-size:11px;color:var(--gray);margin-top:4px;}
 .cs-err{color:#e74c3c;font-size:12px;margin-top:8px;min-height:1.3em;}
+/* ===== 单词页简约模式：4 列 × 25 行（每页 100 词，沿用现有分页）===== */
+#page-words.words-simple #wordsList{
+  display:grid; grid-template-columns:repeat(4,minmax(0,1fr));
+  gap:6px; align-content:start;
+}
+#page-words.words-simple #wordsList > .wpl-pager,
+#page-words.words-simple #wordsList > .empty-state,
+#page-words.words-simple #wordsList > .hydrate-banner{ grid-column:1/-1; }
+#page-words.words-simple .word-card{
+  margin:0; padding:7px 3px; min-width:0; box-sizing:border-box;
+  display:flex; align-items:center; justify-content:center;
+  border:1px solid var(--border); border-radius:8px; box-shadow:none;
+  overflow:hidden;
+}
+#page-words.words-simple .word-card-main{ width:100%; min-width:0; }
+#page-words.words-simple .word-card .word-header{ justify-content:center; }
+#page-words.words-simple .word-card .word-en-wrap{ width:100%; min-width:0; align-items:center; }
+#page-words.words-simple .word-card .word-en{
+  font-size:12px; font-weight:600; width:100%; text-align:center; line-height:1.4;
+  overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+}
+/* ===== 方格布局：只让卡片外框随等级变色，主体底色与文字颜色一律不动 ===== */
+#page-words.words-simple .word-card[data-lv="0"]{ --lv-bd:#ddd; }
+#page-words.words-simple .word-card[data-lv="1"]{ --lv-bd:#a5d6a7; }
+#page-words.words-simple .word-card[data-lv="2"]{ --lv-bd:#90caf9; }
+#page-words.words-simple .word-card[data-lv="3"]{ --lv-bd:#ce93d8; }
+#page-words.words-simple .word-card[data-lv="4"]{ --lv-bd:#ffb74d; }
+#page-words.words-simple .word-card[data-lv="5"]{ --lv-bd:#ef9a9a; }
+#page-words.words-simple .word-card[data-lv="6"]{ --lv-bd:#80cbc4; }
+#page-words.words-simple .word-card[data-lv="7"]{ --lv-bd:#ff8c00; }
+#page-words.words-simple .word-card[data-lv]{ border-color:var(--lv-bd); }
+/* 只显示英文：其余节点一律隐藏（不依赖具体 class，新增元素也不会漏出来） */
+#page-words.words-simple .word-card > :not(.word-card-main),
+#page-words.words-simple .word-card-main > :not(.word-header),
+#page-words.words-simple .word-header > :not(.word-en-wrap),
+#page-words.words-simple .word-en-wrap > :not(.word-en){ display:none !important; }
+/* 批量选择模式下把勾选框放回来，保证批量删除照常可用 */
+#page-words.words-simple.words-multisel .word-card > .word-checkbox-wrap{ display:flex !important; margin-right:2px; }
+#page-words.words-simple.words-multisel .word-checkbox{ width:15px; height:15px; }
+/* 开关按钮高亮 */
+.words-toolbar #wordsSimpleBtn.simple-on{ background:var(--primary); color:#fff; border-color:var(--primary); }
+/* ===== 单词页分页器下方：快速背诵一行 ===== */
+.wpl-quick{ display:flex; align-items:center; gap:6px; flex-wrap:nowrap; width:100%; padding:4px 2px 2px; }
+.wpl-quick .qbtn{
+  flex:0 0 auto; padding:6px 10px; border:1px solid var(--border); background:#fff;
+  color:var(--dark); border-radius:8px; font-size:12px; cursor:pointer; white-space:nowrap;
+}
+.wpl-quick .qbtn:disabled{ opacity:.4; cursor:default; }
+.wpl-quick .qbtn.active{ background:var(--primary); color:#fff; border-color:var(--primary); font-weight:700; }
+.wq-info{ font-size:11px; color:var(--gray); margin-left:auto; white-space:nowrap; }
+body.theme-dark .wpl-quick .qbtn{ background:#2d3436; color:#dfe6e9; border-color:#636e72; }
+body.theme-dark .wpl-quick .qbtn.active{ background:var(--primary); color:#fff; border-color:var(--primary); }
+/* ===== 方格布局 + 快速背诵：英文右侧的可勾选框 ===== */
+.wq-check-wrap{ display:none; align-items:center; }
+.wq-check{ width:14px; height:14px; margin:0; cursor:pointer; }
+#page-words.words-simple.words-quick .word-card > .wq-check-wrap{
+  display:flex !important; flex:0 0 auto; align-items:center; margin-left:3px;
+}
+#page-words.words-simple.words-quick .word-card-main{ width:auto; flex:1 1 auto; }
+/* ===== 简约模式点击弹层：只见单词+音标，右侧「详情」再进资料页 ===== */
+.swp-overlay{
+  display:none; position:fixed; top:0; left:0; right:0; bottom:0; z-index:210;
+  background:rgba(0,0,0,.42); align-items:center; justify-content:center; padding:20px;
+}
+.swp-overlay.show{ display:flex; }
+.swp-card{
+  position:relative; width:100%; max-width:320px; box-sizing:border-box;
+  background:#fff; color:var(--dark); border-radius:14px; padding:18px 18px 16px;
+  box-shadow:0 10px 40px rgba(0,0,0,.22);
+}
+body.theme-dark .swp-card{ background:#353b48; }
+.swp-line{ display:flex; align-items:center; gap:10px; padding-right:24px; }
+.swp-en{
+  flex:1 1 auto; min-width:0; font-size:19px; font-weight:700;
+  overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+}
+.swp-detail{
+  flex:0 0 auto; padding:5px 13px; font-size:13px; cursor:pointer;
+  border:1px solid var(--primary); border-radius:9px;
+  background:var(--primary); color:#fff;
+}
+.swp-detail:active{ transform:scale(.94); }
+.swp-ph{ font-size:13px; color:var(--gray); font-style:italic; margin-top:6px; }
+.swp-close{
+  position:absolute; top:8px; right:8px; width:26px; height:26px;
+  border:none; background:transparent; color:var(--gray); font-size:15px;
+  cursor:pointer; display:flex; align-items:center; justify-content:center;
+}
 </style>
 <div id="wordsList"></div>
+  </div>
+</div>
+
+<!-- 简约模式：点击单词后的轻量弹层（只有单词+音标，详情按钮再进资料页） -->
+<div class="swp-overlay" id="swpOverlay">
+  <div class="swp-card" id="swpCard">
+    <div class="swp-line">
+      <span class="swp-en" id="swpEn"></span>
+      <button type="button" class="swp-detail" id="swpDetailBtn">详情</button>
+    </div>
+    <div class="swp-ph" id="swpPh"></div>
+    <button type="button" class="swp-close" id="swpClose" title="关闭">✕</button>
   </div>
 </div>
 
@@ -1826,6 +1979,13 @@ body.theme-dark .phrase-lookup-close{ color:#b2bec3; }
         </div>
       </div>
       <div class="history-stat" id="historyStat"></div>
+      <div class="wpl-quick hist-quick" id="histQuickMemory">
+        <button class="qbtn hist-grid-btn" id="histGridBtnMemory" onclick="toggleHistGrid('memory')" title="网格模式：4 列，只显示英文">▦</button>
+        <button class="qbtn" id="histQuickBtnMemory" onclick="toggleHistQuick('memory')">⚡ 快速背诵</button>
+        <button class="qbtn" id="histForgetBtnMemory" onclick="histQuickMark('memory',false)">😵 忘记了</button>
+        <button class="qbtn" id="histRememberBtnMemory" onclick="histQuickMark('memory',true)">😎 记住了</button>
+        <span class="wq-info" id="histQuickInfoMemory"></span>
+      </div>
       <div id="historyList"></div>
       <div class="home-footer-spacer" style="height:24px;"></div>
     </div>
@@ -1844,6 +2004,13 @@ body.theme-dark .phrase-lookup-close{ color:#b2bec3; }
         </div>
       </div>
       <div class="history-stat" id="timeHistStat"></div>
+      <div class="wpl-quick hist-quick" id="histQuickTime">
+        <button class="qbtn hist-grid-btn" id="histGridBtnTime" onclick="toggleHistGrid('time')" title="网格模式：4 列，只显示英文">▦</button>
+        <button class="qbtn" id="histQuickBtnTime" onclick="toggleHistQuick('time')">⚡ 快速背诵</button>
+        <button class="qbtn" id="histForgetBtnTime" onclick="histQuickMark('time',false)">😵 忘记了</button>
+        <button class="qbtn" id="histRememberBtnTime" onclick="histQuickMark('time',true)">😎 记住了</button>
+        <span class="wq-info" id="histQuickInfoTime"></span>
+      </div>
       <div id="timeHistList"></div>
       <div class="home-footer-spacer" style="height:24px;"></div>
     </div>
@@ -4706,7 +4873,7 @@ function renderHistory(){
         : '<button class="hi-extend" onclick="event.stopPropagation();extendHistory(\''
           + escapeHtmlAttr(w.id) + '\')">+1天' + (extUsed ? '('+extUsed+')' : '') + '</button>';
       const btns = '<span class="hi-btns">' + extBtn + outBtn + '</span>';
-      return '<div class="history-item" onclick="openWordDetail(\''+w.id+'\')">'
+      return '<div class="history-item" data-id="'+escapeHtmlAttr(w.id)+'" data-lv="'+getWordLevel(w)+'" onclick="histItemClick(event,\''+w.id+'\')">'
         + '<div class="hi-main">'
         +   '<div class="hi-en">'+escapeHtml(w.en)+'</div>'
         +   (w.phonetic ? '<div class="hi-ph">'+escapeHtml(w.phonetic)+'</div>' : '')
@@ -4719,11 +4886,13 @@ function renderHistory(){
         +     btns
         +   '</div>'
         + '</div>'
+        + buildHistQuickCheckHtml('memory', w)
         + '</div>';
     }).join('');
     return head + cards;
   }).join('');
   listEl.innerHTML = html;
+  syncHistQuick('memory');
 }
 
 /* ===== 词历页模块切换：记忆词历 / 时间词历，两套渲染与数据互不影响 ===== */
@@ -4740,6 +4909,7 @@ function setHistoryTab(tab, btn){
   historyTab = (tab==='time') ? 'time' : 'memory';
   try{ localStorage.setItem('wordtool_historyTab', historyTab); }catch(e){}
   applyHistoryTab();
+  if(window.closeSimpleWordPop) window.closeSimpleWordPop();
   if(historyTab==='time') renderTimeHistory(); else renderHistory();
 }
 
@@ -4831,7 +5001,7 @@ function renderTimeHistory(){
       var cn=(w.poses||[]).slice(0,2).map(function(p){ return '<span class="pos">'+escapeHtml(p.pos)+'</span> '+escapeHtml(p.meaning||''); }).join('　');
       var outBtn='<button class="hi-out" onclick="event.stopPropagation();removeFromTimeHistory(\''+escapeHtmlAttr(w.id)+'\')">移出</button>';
       var btns='<span class="hi-btns">'+outBtn+'</span>';
-      return '<div class="history-item" onclick="openWordDetail(\''+w.id+'\')">'
+      return '<div class="history-item" data-id="'+escapeHtmlAttr(w.id)+'" data-lv="'+getWordLevel(w)+'" onclick="histItemClick(event,\''+w.id+'\')">'
         +'<div class="hi-main">'
         +'<div class="hi-en">'+escapeHtml(w.en)+'</div>'
         +(w.phonetic?'<div class="hi-ph">'+escapeHtml(w.phonetic)+'</div>':'')
@@ -4841,9 +5011,12 @@ function renderTimeHistory(){
         +'<span class="hi-time">'+escapeHtml(fmtHistoryTime(it.t))+' 加入</span>'
         +'<span class="hi-left">'+escapeHtml(timeHistLeftText(it.t))+'</span>'
         +btns
-        +'</div></div></div>';
+        +'</div></div>'
+        +buildHistQuickCheckHtml('time', w)
+        +'</div>';
     }).join('');
   }).join('');
+  syncHistQuick('time');
 }
 // 启动时恢复上次选中的模块（脚本位于 body 末尾，DOM 已就绪）
 try{ if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', applyHistoryTab); else applyHistoryTab(); }catch(e){}
@@ -6174,6 +6347,7 @@ function appendDedupeNotes(target, arr){
 let _multiSelMode = false;
 let _multiSelIds = new Set();
 function enterMultiSel(){
+  exitQuickStudy();
   _multiSelMode = true; _multiSelIds = new Set();
   document.getElementById('page-words').classList.add('words-multisel');
   document.getElementById('wordsMultiBar').classList.add('show');
@@ -6293,7 +6467,7 @@ function refreshBatchDelBtn() {
   const btn = document.getElementById('wordsMultiEnter');
   if(!btn) return;
   const isRemove = (wordsGroupFilter!=='all' && wordsGroupFilter!=='nogroup' && wordsGroupFilter!=='fav' && wordsGroupFilter.indexOf('label:')!==0);
-  btn.textContent = isRemove ? '☑️ 批量移除单词' : '☑️ 批量删除单词';
+  btn.textContent = isRemove ? '批量移出' : '批量删除';
   btn.dataset.mode = isRemove ? 'remove' : 'delete';
 }
 
@@ -6417,19 +6591,22 @@ function buildWordPagerHtml(total, start){
   if(total===0) return '';
   var cur = _wordPage;
   var from = start+1, to = Math.min(total, start+WORD_PAGE_SIZE);
-  var b = ['<div class="wpl-pager">'];
+  var b = ['<div class="wpl-pager wpl-pager-words">'];
   b.push('<div class="wpl-info">共 '+total+' 个单词　本页 '+from+'–'+to+'　第 '+cur+' / '+pc+' 页</div>');
-  if(pc<=1){ b.push('</div>'); return b.join(''); }
+  if(pc<=1){ b.push(buildQuickBarHtml()); b.push('</div>'); return b.join(''); }
+  b.push('<div class="wpl-btns">');
   b.push('<button onclick="gotoWordPage(1)" '+(cur<=1?'disabled':'')+'>«</button>');
-  b.push('<button onclick="gotoWordPage('+(cur-1)+')" '+(cur<=1?'disabled':'')+'>‹ 上一页</button>');
+  b.push('<button onclick="gotoWordPage('+(cur-1)+')" '+(cur<=1?'disabled':'')+'>‹</button>');
   var s = Math.max(1, cur-2), e = Math.min(pc, cur+2);
   if(s>1) b.push('<span class="wpl-info">…</span>');
   for(var pp=s; pp<=e; pp++){
     b.push('<button class="'+(pp===cur?'cur':'')+'" onclick="gotoWordPage('+pp+')">'+pp+'</button>');
   }
   if(e<pc) b.push('<span class="wpl-info">…</span>');
-  b.push('<button onclick="gotoWordPage('+(cur+1)+')" '+(cur>=pc?'disabled':'')+'>下一页 ›</button>');
+  b.push('<button onclick="gotoWordPage('+(cur+1)+')" '+(cur>=pc?'disabled':'')+'>›</button>');
   b.push('<button onclick="gotoWordPage('+pc+')" '+(cur>=pc?'disabled':'')+'>»</button>');
+  b.push('</div>');
+  b.push(buildQuickBarHtml());
   b.push('</div>');
   return b.join('');
 }
@@ -6465,7 +6642,7 @@ function renderWordList(){
     const posHtml = (w.poses||[]).map(p=>`<div class="word-meaning"><span class="pos">${escapeHtml(p.pos)}</span> ${escapeHtml(p.meaning||'')}</div>`).join('');
     const phraseHtml = normalizePhrases(w.phrases).map(ph=>`<div class="word-phrase">📌 ${phrasePosLabel(ph)?`<b class="pos">${escapeHtml(phrasePosLabel(ph))}</b> `:''}${escapeHtml(ph.text)}</div>`).join('');
     const exampleHtml = (w.examples||[]).map(ex=>`<div class="word-example">💬 ${escapeHtml(ex)}</div>`).join('');
-    return `<div class="word-card ${selected?'sel':''}" data-id="${w.id}">
+    return `<div class="word-card ${selected?'sel':''}" data-id="${w.id}" data-lv="${getWordLevel(w)}">
       <span class="word-checkbox-wrap"><input type="checkbox" class="word-checkbox" value="${w.id}" ${selected?'checked':''} onclick="event.stopPropagation();toggleWordSel('${w.id}',this.checked,this.closest('.word-card'))"></span>
       <div class="word-card-main">
       <div class="word-header">
@@ -6492,6 +6669,7 @@ function renderWordList(){
         <button class="btn-del" onclick="delWord('${w.id}')">🗑 删除</button>
       </div>
       </div>
+      ${buildQuickCheckHtml(w)}
     </div>`;
   }).join('');
   container.innerHTML = buildWordPagerHtml(words.length, start) + cards;
@@ -6502,10 +6680,15 @@ function renderWordList(){
     const card = e.target.closest && e.target.closest('.word-card');
     if(!card) return;
     if(e.target.closest('.word-checkbox-wrap')) return;
+    if(e.target.closest('.wq-check-wrap')) return;
     if(e.target.closest('.word-actions')) return;
     if(e.target.closest('.word-deriv-jump')) return;
+    if(document.getElementById('page-words').classList.contains('words-simple') && window.openSimpleWordPop){
+      window.openSimpleWordPop(card.dataset.id); return;
+    }
     openWordDetail(card.dataset.id);
   };
+  syncQuickBar();
 }
 
 function editWord(id) {
@@ -8121,55 +8304,51 @@ function isStudyingWord(w){
   return false;
 }
 /* 只做「忘记榜次数」记账；返回 true 表示已处理，调用方直接 return */
-function studyingScore(w, remembered){
+function studyingScore(w, remembered, mode){
   if(!isStudyingWord(w)) return false;
-  var f = getFc(w, studyMode);
-  f[studyMode] = remembered
-    ? Math.max(0, +((f[studyMode] || 0) - 0.5).toFixed(1))
-    : ((f[studyMode] || 0) + 1);
+  mode = mode || studyMode;
+  var f = getFc(w, mode);
+  f[mode] = remembered
+    ? Math.max(0, +((f[mode] || 0) - 0.5).toFixed(1))
+    : ((f[mode] || 0) + 1);
   saveDB();
   if(typeof refreshRankingBadges === 'function') refreshRankingBadges();
   if(typeof renderRanking === 'function') renderRanking();
   return true;
+}
+/* ===== 一次答题的统一计分：背诵页与「快速背诵」共用 =====
+   mode 可指定（快速背诵固定 en2cn＝英→中），其余规则与背诵页 markWord 完全一致：
+   记住 studyCount +1 / fc −0.5；忘记 studyCount −1（最低 0）/ fc +1；词历追加时间戳。 */
+function applyStudyScore(w, remembered, mode){
+  if(!w) return;
+  mode = mode || studyMode;
+  // 【修复】忘记榜上的词：忘记=只+1、记住=只-0.5（都不碰 studyCount，等级分不涨）
+  if(studyingScore(w, remembered === true, mode)) return;
+  if(!w.studyCount) w.studyCount = 0;
+  const fc = getFc(w, mode);
+  const fromBoard = false; // 【忘记榜已移除】原为 isBoardStudyMode()，现所有背诵入口记分规则一致
+  if(remembered){
+    if(!fromBoard) w.studyCount = w.studyCount + 1;              // 记住 +1 分
+    fc[mode] = Math.max(0, +(fc[mode] - 0.5).toFixed(1));       // 记对一次 −0.5
+  } else {
+    if(!fromBoard) w.studyCount = Math.max(0, w.studyCount - 1); // 忘记 −1 分，但不到 0 以下
+    if(!fromBoard) fc[mode] = fc[mode] + 1;                     // 忘记一次 +1
+  }
+  // 词历：记录本次背诵时间（毫秒时间戳，只追加不覆盖），首次背诵时间决定停留窗口
+  if(!Array.isArray(w.history)) w.history = [];
+  w.history.push(Date.now());
+  if(w.history.length > 20) w.history = [w.history[0]].concat(w.history.slice(-19));
+  saveDB();
+  if(typeof refreshRankingBadges === 'function') refreshRankingBadges();
+  if(typeof renderRanking === 'function') renderRanking();
 }
 function markWord(remembered) {
   const w = studyQueue[studyIndex];
   if(!w) return;
   // 防重复计分：同一张卡只允许记一次分（键盘快捷键 / 连点按钮都会重复触发本函数）
   if(studyCurrentShown === false) return;
-  // 【修复】忘记榜上的词：忘记=只+1、记住=只-0.5（都不碰 studyCount，等级分不涨），
-  // 两种操作都 studyIndex++ 跳到下一个单词；背到最后一个词时能走到结束分支，保留「🎉 本轮背诵完成」提示。
-  if(studyingScore(w, remembered === true)){
-    studyCurrentShown = false;
-    studyIndex++;
-    if(typeof renderStudyCard==='function') renderStudyCard();
-    return;
-  }
   studyCurrentShown = false;
-  // 等级积分：记住 +1，忘记 −1（最低 0，不倒扣成负分）；等级由净得分决定
-  // 背诵榜来的单词：等级（studyCount）完全不动 = 不记熟练度；
-  // 但「记住」时忘记次数 fc 照常 −0.5，这样从榜上背熟后会自动掉出榜。
-  // 普通入口（背诵本组等）与原来完全一致：记住 +1 / 忘记 −1，fc 对应 −0.5 / +1。
-  if(!w.studyCount) w.studyCount = 0;
-  const fc = getFc(w, studyMode);
-  const fromBoard = false; // 【忘记榜已移除】原为 isBoardStudyMode()，现所有背诵入口记分规则一致
-  if(remembered){
-    if(!fromBoard) w.studyCount = w.studyCount + 1;                   // 记住 +1 分（背诵榜上不加）
-    fc[studyMode] = Math.max(0, +(fc[studyMode] - 0.5).toFixed(1));   // 记对一次 −0.5（榜上也扣）
-  } else {
-    if(!fromBoard) w.studyCount = Math.max(0, w.studyCount - 1);      // 忘记 −1 分，但不到 0 以下
-    if(!fromBoard) fc[studyMode] = fc[studyMode] + 1;          // 忘记一次 +1
-  }
-  // 词历：记录本次背诵时间（毫秒时间戳，只追加不覆盖）。
-  // 只有第一次背诵的时间决定停留窗口，重复背诵不会续期。
-  if(!Array.isArray(w.history)) w.history = [];
-  w.history.push(Date.now());
-  // 上限保护：词历判定只用 history[0]（首次背诵时间），中间流水无价值。
-  // 保留首条 + 最近 19 条即可，单单词时间戳从最多 500 条降到 20 条（省约 95%）
-  if(w.history.length > 20) w.history = [w.history[0]].concat(w.history.slice(-19));
-  saveDB();
-  refreshRankingBadges();
-  renderRanking();
+  applyStudyScore(w, remembered === true, studyMode);
   studyIndex++;
   renderStudyCard();
 }
@@ -8630,6 +8809,237 @@ document.addEventListener('DOMContentLoaded', function() {
 
   // 初始化：恢复上次排序状态（含箭头方向）
   paint(localStorage.getItem('wordPageOrder') || 'asc');
+})();
+
+/* ===== 单词页简约模式开关：只切 class + 记忆，不动渲染 / 分页 / 数据逻辑 ===== */
+(function(){
+  var KEY='wordsSimpleMode_v1';
+  var btn=document.getElementById('wordsSimpleBtn');
+  var page=document.getElementById('page-words');
+  if(!btn || !page) return;
+  var on=false; try{ on=localStorage.getItem(KEY)==='1'; }catch(e){}
+  function apply(){
+    page.classList.toggle('words-simple', on);
+    btn.classList.toggle('simple-on', on);
+    btn.textContent = '▦';
+    try{ localStorage.setItem(KEY, on?'1':'0'); }catch(e){}
+  }
+  apply();
+  btn.addEventListener('click', function(e){
+    e.preventDefault(); e.stopPropagation();
+    on=!on; apply();
+  });
+})();
+
+/* ===== 简约模式点击弹层：只显示单词+音标，「详情」才打开完整资料页 ===== */
+(function(){
+  var ov=document.getElementById('swpOverlay');
+  var enEl=document.getElementById('swpEn');
+  var phEl=document.getElementById('swpPh');
+  var dBtn=document.getElementById('swpDetailBtn');
+  var cBtn=document.getElementById('swpClose');
+  if(!ov || !enEl || !dBtn) return;
+  var curId=null;
+  function hide(){ ov.classList.remove('show'); curId=null; }
+  function show(id){
+    var w=null;
+    try{ w=(typeof DB!=='undefined' && DB && DB.words) ? DB.words.find(function(x){ return String(x.id)===String(id); }) : null; }catch(e){}
+    if(!w) return;
+    curId=w.id;
+    enEl.textContent=String(w.en||'');
+    var ph=String(w.phonetic||'').trim();
+    phEl.textContent=ph;
+    phEl.style.display=ph?'':'none';
+    ov.classList.add('show');
+  }
+  window.openSimpleWordPop=show;
+  window.closeSimpleWordPop=hide;
+  if(dBtn) dBtn.addEventListener('click', function(e){
+    e.preventDefault(); e.stopPropagation();
+    var id=curId; hide();
+    if(id!=null && typeof openWordDetail==='function') openWordDetail(id);
+  });
+  if(cBtn) cBtn.addEventListener('click', function(e){ e.preventDefault(); e.stopPropagation(); hide(); });
+  ov.addEventListener('click', function(e){ if(e.target===ov) hide(); });
+  document.addEventListener('keydown', function(e){ if(e.key==='Escape' && ov.classList.contains('show')) hide(); });
+  /* 切模式 / 切页面时收起，避免留下悬空浮层 */
+  var sb=document.getElementById('wordsSimpleBtn');
+  if(sb) sb.addEventListener('click', hide);
+  var nav=document.querySelector('.bottom-nav');
+  if(nav) nav.addEventListener('click', hide);
+})();
+
+/* ===== 单词页「快速背诵」：分页按钮行下面一行 =====
+   网格布局未开启时「忘记了 / 记住了」置灰；开启后可勾选单词，按英→中记一次忘记 / 记住。 */
+let quickStudyOn = false;
+const quickStudyIds = new Set();
+function buildQuickBarHtml(){
+  return '<div class="wpl-quick">'
+    + '<button class="qbtn" id="quickStudyBtn" onclick="toggleQuickStudy()">⚡ 快速背诵</button>'
+    + '<button class="qbtn" id="quickForgetBtn" onclick="quickStudyMark(false)">😵 忘记了</button>'
+    + '<button class="qbtn" id="quickRememberBtn" onclick="quickStudyMark(true)">😎 记住了</button>'
+    + '<span class="wq-info" id="quickStudyInfo"></span>'
+    + '</div>';
+}
+function buildQuickCheckHtml(w){
+  const page = document.getElementById('page-words');
+  if(!quickStudyOn || !page || !page.classList.contains('words-simple')) return '';
+  return '<label class="wq-check-wrap" onclick="event.stopPropagation()"><input type="checkbox" class="wq-check" '
+    + (quickStudyIds.has(String(w.id)) ? 'checked' : '')
+    + ' onchange="toggleQuickSel(\'' + w.id + '\',this.checked)"></label>';
+}
+function syncQuickBar(){
+  const page = document.getElementById('page-words');
+  const simple = !!page && page.classList.contains('words-simple');
+  const f = document.getElementById('quickForgetBtn'), r = document.getElementById('quickRememberBtn');
+  if(f) f.disabled = !simple;
+  if(r) r.disabled = !simple;
+  const q = document.getElementById('quickStudyBtn');
+  if(q) q.classList.toggle('active', quickStudyOn);
+  const info = document.getElementById('quickStudyInfo');
+  if(info) info.textContent = quickStudyOn ? '已选 ' + quickStudyIds.size + ' 个' : '';
+}
+function exitQuickStudy(){
+  quickStudyOn = false; quickStudyIds.clear();
+  const page = document.getElementById('page-words');
+  if(page) page.classList.remove('words-quick');
+}
+function toggleQuickStudy(){
+  const page = document.getElementById('page-words');
+  if(!page) return;
+  if(!quickStudyOn && !page.classList.contains('words-simple')){
+    if(typeof showToast === 'function') showToast('请先点 ▦ 开启网格布局');
+    return;
+  }
+  if(quickStudyOn) exitQuickStudy();
+  else { quickStudyOn = true; page.classList.add('words-quick'); }
+  if(typeof renderWords === 'function') renderWords();
+}
+function toggleQuickSel(id, checked){
+  id = String(id);
+  if(checked) quickStudyIds.add(id); else quickStudyIds.delete(id);
+  syncQuickBar();
+}
+function quickStudyMark(remembered){
+  const page = document.getElementById('page-words');
+  if(!page || !page.classList.contains('words-simple')){
+    if(typeof showToast === 'function') showToast('请先点 ▦ 开启网格布局');
+    return;
+  }
+  if(!quickStudyOn){ if(typeof showToast === 'function') showToast('请先点「⚡ 快速背诵」'); return; }
+  if(quickStudyIds.size === 0){ if(typeof showToast === 'function') showToast('请先勾选单词'); return; }
+  const ids = [...quickStudyIds];
+  let n = 0;
+  ids.forEach(function(id){
+    const w = DB.words.find(function(x){ return String(x.id) === id; });
+    if(!w) return;
+    applyStudyScore(w, remembered === true, 'en2cn');  // 等价于背诵页「英→中」的一次忘记 / 记住
+    n++;
+  });
+  quickStudyIds.clear();
+  if(typeof renderWords === 'function') renderWords();
+  if(typeof showToast === 'function') showToast('已对 ' + n + ' 个单词记为' + (remembered ? '记住' : '忘记') + '（英→中）');
+}
+/* 切换网格布局时同步置灰；关掉网格布局自动退出快速背诵 */
+(function(){
+  const sb = document.getElementById('wordsSimpleBtn');
+  if(!sb) return;
+  sb.addEventListener('click', function(){
+    const page = document.getElementById('page-words');
+    if(page && !page.classList.contains('words-simple')) exitQuickStudy();
+    syncQuickBar();
+  });
+})();
+
+/* ===== 词历：网格模式 + 快速背诵（记忆词历 / 时间词历各自独立）=====
+   与单词页同口径：网格 4 列只显示英文、只让边框随等级变色；快速背诵按英→中记一次。 */
+var histGridOn = {memory:false, time:false};
+var histQuickOn = {memory:false, time:false};
+var histQuickIds = {memory:new Set(), time:new Set()};
+function histPaneEl(pane){ return document.getElementById(pane==='memory'?'histPaneMemory':'histPaneTime'); }
+function histCap(pane){ return pane==='memory'?'Memory':'Time'; }
+function renderHistPane(pane){ if(pane==='memory'){ if(typeof renderHistory==='function') renderHistory(); } else if(typeof renderTimeHistory==='function') renderTimeHistory(); }
+function syncHistQuick(pane){
+  var el=histPaneEl(pane); if(!el) return;
+  var grid=el.classList.contains('hist-grid'), cap=histCap(pane);
+  var f=document.getElementById('histForgetBtn'+cap), r=document.getElementById('histRememberBtn'+cap);
+  if(f) f.disabled=!grid;
+  if(r) r.disabled=!grid;
+  var q=document.getElementById('histQuickBtn'+cap);
+  if(q) q.classList.toggle('active', histQuickOn[pane]);
+  var info=document.getElementById('histQuickInfo'+cap);
+  if(info) info.textContent=histQuickOn[pane] ? '已选 '+histQuickIds[pane].size+' 个' : '';
+  var g=document.getElementById('histGridBtn'+cap);
+  if(g) g.classList.toggle('active', grid);
+}
+function exitHistQuick(pane){
+  histQuickOn[pane]=false; histQuickIds[pane].clear();
+  var el=histPaneEl(pane); if(el) el.classList.remove('hist-quick');
+}
+function toggleHistGrid(pane){
+  var el=histPaneEl(pane); if(!el) return;
+  histGridOn[pane]=!histGridOn[pane];
+  el.classList.toggle('hist-grid', histGridOn[pane]);
+  if(!histGridOn[pane]) exitHistQuick(pane);
+  try{ localStorage.setItem('wordtool_histGrid_'+pane, histGridOn[pane]?'1':'0'); }catch(e){}
+  renderHistPane(pane);
+  syncHistQuick(pane);
+}
+function toggleHistQuick(pane){
+  var el=histPaneEl(pane); if(!el) return;
+  if(!histQuickOn[pane] && !el.classList.contains('hist-grid')){
+    if(typeof showToast==='function') showToast('请先点 ▦ 开启网格模式');
+    return;
+  }
+  if(histQuickOn[pane]) exitHistQuick(pane);
+  else { histQuickOn[pane]=true; el.classList.add('hist-quick'); }
+  renderHistPane(pane);
+  syncHistQuick(pane);
+}
+function toggleHistQuickSel(pane, id, checked){
+  id=String(id);
+  if(checked) histQuickIds[pane].add(id); else histQuickIds[pane].delete(id);
+  syncHistQuick(pane);
+}
+function buildHistQuickCheckHtml(pane, w){
+  var el=histPaneEl(pane);
+  if(!histQuickOn[pane] || !el || !el.classList.contains('hist-grid')) return '';
+  return '<label class="hist-q-check-wrap" onclick="event.stopPropagation()"><input type="checkbox" class="hist-q-check" '
+    + (histQuickIds[pane].has(String(w.id))?'checked':'')
+    + ' onchange="toggleHistQuickSel(\''+pane+'\',\''+w.id+'\',this.checked)"></label>';
+}
+function histItemClick(e, id){
+  if(e && e.target && e.target.closest && e.target.closest('.hist-q-check-wrap')) return;
+  var el = e && e.currentTarget && e.currentTarget.closest ? e.currentTarget.closest('.hist-pane') : null;
+  if(el && el.classList.contains('hist-grid') && window.openSimpleWordPop){ window.openSimpleWordPop(id); return; }
+  openWordDetail(id);
+}
+function histQuickMark(pane, remembered){
+  var el=histPaneEl(pane); if(!el) return;
+  if(!el.classList.contains('hist-grid')){ if(typeof showToast==='function') showToast('请先点 ▦ 开启网格模式'); return; }
+  if(!histQuickOn[pane]){ if(typeof showToast==='function') showToast('请先点「⚡ 快速背诵」'); return; }
+  var ids=[...histQuickIds[pane]];
+  if(!ids.length){ if(typeof showToast==='function') showToast('请先勾选单词'); return; }
+  var n=0;
+  ids.forEach(function(id){
+    var w=(DB && Array.isArray(DB.words) ? DB.words : []).find(function(x){ return String(x.id)===id; });
+    if(!w) return;
+    applyStudyScore(w, remembered===true, 'en2cn');  // 等价于背诵页「英→中」的一次忘记 / 记住
+    n++;
+  });
+  histQuickIds[pane].clear();
+  renderHistPane('memory'); renderHistPane('time');
+  syncHistQuick('memory'); syncHistQuick('time');
+  if(typeof showToast==='function') showToast('已对 '+n+' 个单词记为'+(remembered?'记住':'忘记')+'（英→中）');
+}
+/* 启动恢复两个模块各自的网格模式；快速背诵为临时视图，不持久化 */
+(function(){
+  ['memory','time'].forEach(function(pane){
+    var on=false; try{ on=localStorage.getItem('wordtool_histGrid_'+pane)==='1'; }catch(e){}
+    histGridOn[pane]=on;
+    var el=histPaneEl(pane); if(el) el.classList.toggle('hist-grid',on);
+    syncHistQuick(pane);
+  });
 })();
 
 // 背诵范围：初始化时绑定全选、刷新描述
