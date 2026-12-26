@@ -750,8 +750,10 @@ body.theme-dark .note-card { background:#353b48; }
 .ranking-note { font-size:12px; color:var(--gray); line-height:1.6; margin:6px 2px 0; padding:0 2px; }
 .ranking-item {
   display:flex; align-items:center; padding:12px 16px; border-bottom:1px solid #f0f0f0;
+  cursor:pointer;
 }
 .ranking-item:last-child { border-bottom:none; }
+.ranking-item:active { background:#f5f7ff; }
 .ranking-num {
   width:28px; height:28px; border-radius:50%; display:flex; align-items:center; justify-content:center;
   font-weight:700; font-size:14px; margin-right:12px; flex-shrink:0;
@@ -770,11 +772,9 @@ body.theme-dark .note-card { background:#353b48; }
 .ranking-count.zero { background:var(--success); }
 .ranking-count.cn2en { background:#ef476f; }
 .ranking-count.en2cn { background:#4361ee; }
-.ranking-study-btn{flex:0 0 auto;margin-left:8px;padding:4px 12px;border:none;border-radius:14px;font-size:12px;font-weight:600;color:#fff;cursor:pointer;white-space:nowrap;background:#4361ee;transition:all .15s;}
-.ranking-study-btn:active{transform:scale(.9);opacity:.85;}
 .ranking-board-study{flex:0 0 auto;margin:0;}
-body[data-rank-mode="cn2en"] .ranking-study-btn,body[data-rank-mode="cn2en"] .ranking-board-study{background:#ef476f;}
-body[data-rank-mode="en2cn"] .ranking-study-btn,body[data-rank-mode="en2cn"] .ranking-board-study{background:#4361ee;}
+body[data-rank-mode="cn2en"] .ranking-board-study{background:#ef476f;}
+body[data-rank-mode="en2cn"] .ranking-board-study{background:#4361ee;}
 
 .ranking-tabs { display:flex; gap:8px; margin:12px 0 0; }
 .ranking-tab {
@@ -5398,14 +5398,13 @@ function buildRankingHTML(mode){
   return sorted.map((o,i)=>{
     const w = o.w;
     const cls = i<3 ? 'rank-'+(i+1) : 'rank-other';
-    return `<div class="ranking-item">
+    return `<div class="ranking-item" onclick="openWordDetail('${escapeHtmlAttr(w.id)}')">
       <div class="ranking-num ${cls}">${i+1}</div>
       <div class="ranking-word">
         <div class="en">${escapeHtml(w.en)}</div>
         <div class="cn">${escapeHtml((w.poses||[]).map(p=>p.meaning).join('；'))}</div>
       </div>
       <div class="ranking-count ${mode}">忘记 ${o.v} 次</div>
-      <button class="ranking-study-btn" onclick="studyBoard('${mode}')">背诵</button>
     </div>`;
   }).join('');
 }
@@ -6182,6 +6181,7 @@ function refreshGroupSelect() {
 
 // ========== 保存单词 ==========
 function saveWord() {
+  const wasEdit = !!currentEditWordId;   // 保存前是否为编辑模式（closeModal 会复位编辑态）
   const sel = document.getElementById('wordGroup');
   const selectedGroupIds = [...sel.selectedOptions].map(o=>o.value).filter(Boolean);
   const groupId = selectedGroupIds[0] || '';
@@ -6298,6 +6298,8 @@ function saveWord() {
       };    DB.words.push(nw);
   }
   saveDB(); closeModal('modalAddWord'); renderHome();
+  // 编辑单词保存成功后自动清空编辑界面（含词性块、短语、分组/标签/词缀、草稿提示与标题）
+  if(wasEdit){ try{ if(typeof clearWordForm==='function') clearWordForm(); }catch(e){} }
   clearDraft();  // 保存成功，清除草稿
   showToast(currentEditWordId?'单词已更新':'单词已添加');
 }
