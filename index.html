@@ -2452,6 +2452,7 @@ body.theme-dark .swp-card{ background:#353b48; }
         <div class="paste-tip-example">plant n. 植物；花草 / v. 种植</div>
         <div style="margin-top:6px; font-size:12px; opacity:0.85;"><b>不同词性用「 / 」隔开</b>（斜杠前后留空格，后面的词性段可省略单词）；<b>同一词性的多个释义用「；」或「;」隔开</b>。词性可省略（默认 n.）；支持 <b>中英文括号 ()</b>。</div>
         <div style="margin-top:6px; font-size:12px; opacity:0.85;">开启下方「✨ AI 补齐」后，每行只写英文即可，词性与中文由 AI 补；已写了词性+中文的行原样不动。</div>
+        <div style="margin-top:4px; font-size:12px; opacity:0.85;">开启后 AI 还会检查拼写：疑似拼错的会列出正确形式，问你是否改正后导入。</div>
       </div>
       <label style="display:flex; align-items:flex-start; gap:6px; font-size:12px; color:var(--gray); cursor:pointer; line-height:1.5; margin-bottom:10px;">
         <input type="checkbox" id="pasteAiFill" style="margin-top:2px;">
@@ -4030,15 +4031,84 @@ function restoreVerbEd(lc){
   });
 })();
 
-/* 开关开启时：先让 AI 把「只写了英文」的行补成上一轮的新格式写回文本框，
-   再走原来的解析/预览/导入链路；已有「词性 + 中文」的行一个都不碰。 */
+/* ===== 疑似拼错单词：问「是否改正后导入」的三分支弹窗 =====
+   是 → 按 AI 给出的正确形式补齐解析后导入；
+   否 → 把原本可能错误的单词放进「逐行填写」让用户自己填完再导入；
+   关闭（✕ / 点遮罩 / Esc）→ 视为放弃本次导入。 */
+function showPasteSpellChoice(bad, ctx){
+  var overlay = document.createElement('div');
+  overlay.className = 'modal-overlay show';
+  overlay.id = 'pasteSpellOverlay';
+  var rowsHtml = bad.map(function(b){
+    return '<div style="display:flex;align-items:center;gap:8px;padding:5px 8px;border-bottom:1px solid var(--border);font-size:13px;">'
+      + '<span>❓</span><b>'+escapeHtml(b.en)+'</b><span style="color:var(--gray);">→</span>'
+      + '<b style="color:var(--primary);">'+escapeHtml(b.fix)+'</b></div>';
+  }).join('');
+  overlay.innerHTML = '<div class="modal-content" style="max-width:380px;">'
+    + '<button class="modal-close" id="pspClose">✕</button>'
+    + '<div class="modal-title" style="font-size:16px;">⚠️ 发现 '+bad.length+' 个疑似拼错的单词</div>'
+    + '<div style="font-size:13px;color:var(--gray);margin:8px 0 10px;line-height:1.6;">'
+      + '拼写正确的 '+(ctx.goodCount||0)+' 个已解析并显示在预览里。下面是 AI 认为的正确形式，是否改正后导入？</div>'
+    + '<div style="max-height:38vh;overflow-y:auto;-webkit-overflow-scrolling:touch;border:1px solid var(--border);border-radius:8px;">'+rowsHtml+'</div>'
+    + '<div style="display:flex;gap:10px;margin-top:14px;">'
+      + '<button class="btn btn-primary btn-block" id="pspYes" style="flex:1;">✅ 是，改正后导入</button>'
+      + '<button class="btn btn-outline btn-block" id="pspNo" style="flex:1;">✍️ 否，我自己填</button>'
+    + '</div>'
+    + '<div style="font-size:11px;color:var(--gray);margin-top:8px;text-align:center;">关闭本窗口视为放弃本次导入</div>'
+    + '</div>';
+  document.body.appendChild(overlay);
+  var closed = false;
+  function close(abandon){
+    if(closed) return; closed = true;
+    try{ document.removeEventListener('keydown', onKey); }catch(e){}
+    overlay.remove();
+    if(window.__pasteSpellOpen){ window.__pasteSpellOpen = false; }
+    if(abandon && ctx.onAbandon) ctx.onAbandon();
+  }
+  function onKey(ev){ if(ev.key==='Escape'){ ev.preventDefault(); close(true); } }
+  document.addEventListener('keydown', onKey);
+  overlay.addEventListener('click', function(ev){ if(ev.target===overlay) close(true); });
+  var c=overlay.querySelector('#pspClose'), y=overlay.querySelector('#pspYes'), n=overlay.querySelector('#pspNo');
+  if(c) c.onclick=function(){ close(true); };
+  if(y) y.onclick=function(){ close(false); if(ctx.onYes) ctx.onYes(); };
+  if(n) n.onclick=function(){ close(false); if(ctx.onNo) ctx.onNo(); };
+  window.__pasteSpellOpen = true;
+}
+
+/* 把疑似拼错的「原单词」放进逐行填写栏，词性/中文留给用户自己填完再导入。
+   优先复用已有空行，不覆盖用户已经填过的内容；不够再追加新行。 */
+function putBadWordsToBatchRows(words){
+  var box = document.getElementById('batchRows');
+  if(!box) return;
+  var empty = box.querySelector('.batch-empty'); if(empty) empty.remove();
+  words.forEach(function(w){
+    var row = null;
+    box.querySelectorAll('.batch-row').forEach(function(r){
+      if(row) return;
+      var en=r.querySelector('.br-en'), cn=r.querySelector('.br-cn');
+      if(en && cn && !en.value.trim() && !cn.value.trim()) row=r;
+    });
+    if(!row){ addBatchRow(); row = box.lastElementChild; }
+    if(row){ var en=row.querySelector('.br-en'); if(en) en.value=w; }
+  });
+  renderBatchRows();
+  // 分组沿用粘贴导入页当前选择，省得用户再选一次
+  try{
+    var pg=document.getElementById('pasteGroupSelect'), bg=document.getElementById('batchGroupSelect');
+    if(pg && bg && pg.value && Array.from(bg.options).some(function(o){return o.value===pg.value;})) bg.value=pg.value;
+  }catch(e){}
+}
+
+/* 开关开启时：先让 AI 做「拼写检测 + 词性释义补齐」，正确拼写的先解析出来写回文本框，
+   疑似拼错的拎出来问是否改正；已有「词性 + 中文」的行一个都不碰。 */
 function parsePasteInput(){
   var sw = document.getElementById('pasteAiFill');
   if(!sw || !sw.checked){ window.__pasteAiNote = ''; renderPastePreview(); return; }
-  if(window.__pasteAiRunning) return;
+  if(window.__pasteAiRunning || window.__pasteSpellOpen) return;
 
   const input = document.getElementById('pasteInput');
-  const lines = input.value.split(/\r?\n/);
+  const originalText = input.value;
+  const lines = originalText.split(/\r?\n/);
   const need = [];
   lines.forEach(function(ln, i){
     if(!ln.trim()) return;
@@ -4056,7 +4126,7 @@ function parsePasteInput(){
   const preview = document.getElementById('pastePreview');
   var _t = prevBtn ? prevBtn.textContent : '';
   window.__pasteAiRunning = true;
-  if(prevBtn){ prevBtn.disabled = true; prevBtn.textContent = '⏳ AI 补齐中…'; }
+  if(prevBtn){ prevBtn.disabled = true; prevBtn.textContent = '⏳ AI 检测并补齐中…'; }
   if(impBtn) impBtn.disabled = true;
   window.__pasteParsed = [];
 
@@ -4068,33 +4138,80 @@ function parsePasteInput(){
     window.__pasteAiNote = '';
     window.__pasteParsed = [];
     if(impBtn) impBtn.disabled = true;
-    preview.innerHTML = '<div class="pp-line pp-err">❌ AI 补齐失败：' + String(msg||'') + '。可关闭「✨ AI 补齐」按原格式粘贴。</div>';
+    preview.innerHTML = '<div class="pp-line pp-err">❌ AI 检测/补齐失败：' + String(msg||'') + '。可关闭「✨ AI 补齐」按原格式粘贴。</div>';
     preview.style.display = 'block';
-    try{ showToast('AI 补齐失败：' + String(msg||'')); }catch(e){}
+    try{ showToast('AI 检测/补齐失败：' + String(msg||'')); }catch(e){}
   };
-  if(typeof window.aiCompletePasteWords !== 'function'){
+  if(typeof window.aiCompletePasteWordsChecked !== 'function'){
     done(); fail('AI 组件未就绪'); return;
   }
-  window.aiCompletePasteWords(need.map(function(x){ return x.en; })).then(function(res){
+  window.aiCompletePasteWordsChecked(need.map(function(x){ return x.en; })).then(function(res){
     var map = {};
     (res||[]).forEach(function(r){
       var k = String(r.en||'').trim().toLowerCase();
-      if(k && r.poses && r.poses.length) map[k] = r.poses;
+      if(k) map[k] = r;
     });
-    var filled = 0, missing = 0;
+    // 分类：正确拼写 vs 疑似拼错（且 AI 给出了不同的正确形式）
+    const good = [], bad = [];
     need.forEach(function(x){
-      var poses = map[x.en.toLowerCase()];
-      if(!poses){ missing++; return; }
-      var segs = poses.map(function(p){ return p.pos + ' ' + p.meaning; });
-      lines[x.i] = x.en + ' ' + segs.join(' / ');
+      var r = map[x.en.toLowerCase()];
+      var poses = r ? (r.poses||[]) : [];
+      if(r && r.spell==='bad' && r.fix && r.fix.toLowerCase()!==x.en.toLowerCase()){
+        bad.push({ i:x.i, en:x.en, fix:r.fix, poses:poses });
+      }else{
+        good.push({ i:x.i, en:x.en, poses:poses });
+      }
+      lines[x.i] = '__PENDING__' + x.i; // 占位，稍后按分类决定写什么
+    });
+    // ① 先将正确拼写的解析出来（写回文本框 + 预览），疑似拼错的行先从文本框拿掉
+    var filled = 0, missing = 0;
+    good.forEach(function(g){
+      if(!g.poses.length){ missing++; lines[g.i] = g.en; return; }
+      lines[g.i] = g.en + ' ' + g.poses.map(function(p){ return p.pos + ' ' + p.meaning; }).join(' / ');
       filled++;
     });
-    if(filled > 0) input.value = lines.join('\n');
-    var note = '✨ AI 已补齐 ' + filled + ' 个单词的常见词性及中文释义，可直接在上方修改后再导入';
+    bad.forEach(function(b){ lines[b.i] = null; });
+    var cleaned = lines.filter(function(l){ return l !== null && !/^__PENDING__/.test(String(l)); });
+    input.value = cleaned.join('\n');
+    var note = '✨ AI 已补齐 ' + filled + ' 个单词的常见词性及中文释义';
     if(missing) note += '；⚠️ ' + missing + ' 个词 AI 未返回，已保留原文';
+    if(!bad.length) note += '；✅ 拼写检测通过，未发现疑似拼错的单词';
     window.__pasteAiNote = note;
     done();
     renderPastePreview();
+
+    // ② 有疑似拼错 → 拎出来并给出正确形式，问是否改正后导入
+    if(bad.length){
+      showPasteSpellChoice(bad, {
+        goodCount: filled,
+        onYes: function(){
+          var add = bad.map(function(b){
+            return b.poses.length
+              ? b.fix + ' ' + b.poses.map(function(p){ return p.pos + ' ' + p.meaning; }).join(' / ')
+              : b.fix;
+          });
+          input.value = (input.value.trim() ? input.value.trim() + '\n' : '') + add.join('\n');
+          window.__pasteAiNote = '✅ 已按 AI 给出的正确形式补齐解析 ' + bad.length + ' 个单词，可点「开始导入」';
+          renderPastePreview();
+          try{ showToast('已改正 ' + bad.length + ' 个单词的拼写，请确认预览后导入'); }catch(e){}
+        },
+        onNo: function(){
+          putBadWordsToBatchRows(bad.map(function(b){ return b.en; }));
+          window.__pasteAiNote = '⚠️ ' + bad.length + ' 个疑似拼错的单词已放入「📝 逐行填写」，请补全词性与中文后在那边导入；此处仍可导入已解析的 ' + filled + ' 个';
+          renderPastePreview();
+          switchBatchTab('form');
+          try{ showToast('请补全这 ' + bad.length + ' 个单词的词性与中文后导入'); }catch(e){}
+        },
+        onAbandon: function(){
+          input.value = originalText;
+          window.__pasteAiNote = '🚫 已放弃本次导入：疑似拼错的单词未处理，可重新点「🔍 预览解析结果」';
+          renderPastePreview();
+          if(impBtn) impBtn.disabled = true;
+          window.__pasteParsed = [];
+          try{ showToast('已放弃本次导入'); }catch(e){}
+        }
+      });
+    }
   }, function(err){
     done();
     fail(err && err.message ? err.message : err);
@@ -4276,6 +4393,11 @@ function initBatchImport() {
 }
 
 function closeBatchImport() {
+  // 拼写选择弹窗还开着时关掉整个批量弹窗，同样视为放弃本次导入
+  try{
+    var sp = document.getElementById('pasteSpellOverlay');
+    if(sp && sp.querySelector('#pspClose')) sp.querySelector('#pspClose').click();
+  }catch(e){}
   document.getElementById('modalBatchImport').classList.remove('show');
 }
 
@@ -9943,6 +10065,52 @@ idbGetRaw().then(function(str){
     }
     return d;
   }
+  /* ---- 粘贴导入「AI 补齐 + 拼写检测」：一次请求同时做两件事 ----
+     返回 [{en, spell:'ok'|'bad', fix:'', poses:[{pos,meaning}]}]
+     在 IIFE 内复用 callAI / cfg，请求格式与其余 AI 功能完全一致。 */
+  window.aiCompletePasteWordsChecked = function(words){
+    words = (words||[]).map(function(x){ return String(x||'').trim(); }).filter(Boolean);
+    if(!words.length) return Promise.resolve([]);
+    var prompt = '你是英语词典助手。下面给你一组英文单词，请做两件事：\n'
+      + '① 检查每个单词的英文拼写是否正确；若明显拼错，给出最常见的正确拼写（例：appel → apple）。\n'
+      + '② 为每个单词补充「最常见词性 + 对应中文释义」；拼错的词请按你给出的正确形式来补。\n'
+      + '只输出 JSON 数组，不要任何解释、不要 markdown 代码块。\n'
+      + '格式：[{"en":"plant","spell":"ok","fix":"","poses":[{"pos":"n.","meaning":"植物；工厂"},{"pos":"v.","meaning":"种植"}]},{"en":"appel","spell":"bad","fix":"apple","poses":[{"pos":"n.","meaning":"苹果"}]}]\n'
+      + '规则：\n'
+      + '1. spell 只能是 "ok" 或 "bad"。只有明显拼写错误、英文中不存在该词时才标 bad；正确但生僻的词、专有名词、缩写、复数/时态等屈折形式、美式/英式拼写差异一律标 ok，不要轻易判错。拿不准就标 ok。\n'
+      + '2. bad 时 fix 必须是正确拼写（只写英文单词本身，小写，不加词性/音标/解释）；ok 时 fix 留空字符串。\n'
+      + '3. pos 只能是 n. v. vt. vi. adj. adv. prep. conj. pron. num. int. art. abbr. 之一；每个单词只给 1~3 个最常用词性，不要生僻词性。\n'
+      + '4. meaning 是该词性下的中文释义。同一词性若有多个义项，用「；」分隔，且这些义项必须语义明显不同：严禁同义反复、严禁近义词堆叠（例如不要写「美丽；漂亮」「中止；停止」「高兴；快乐」），同一词性内的释义要求尽量都不同，只保留区分度高的义项。\n'
+      + '5. 每条释义简短，不要解释性长句、不要例句、不要英文、不要词性前缀；不要在释义里写「/」。\n'
+      + '6. en 原样回填我给的英文单词，不要改写、不要加音标、不要加复数或时态还原；正确拼写只写在 fix 里。\n'
+      + '7. 只输出我给出的这些单词，按原顺序，不新增、不遗漏；数组长度必须与单词数一致。每个单词（含 bad）都要给 poses。\n'
+      + '单词列表（共 ' + words.length + ' 个）：\n' + words.join('\n');
+    return callAI([{role:'user',content:prompt}], {max_tokens:4096, temperature:0.2}).then(function(txt){
+      var arr = parseAiArr(txt), out = [];
+      arr.forEach(function(it){
+        if(!it || typeof it!=='object') return;
+        var en = String(it.en||it.word||'').trim();
+        if(!en) return;
+        var spell = String(it.spell||'').trim().toLowerCase()==='bad' ? 'bad' : 'ok';
+        var fix = spell==='bad' ? String(it.fix||'').trim().toLowerCase().replace(/[^a-z'\- ]/g,'').trim() : '';
+        if(spell==='bad' && (!fix || fix===en.toLowerCase())) spell='ok', fix='';
+        var poses = Array.isArray(it.poses) ? it.poses : (Array.isArray(it.meanings) ? it.meanings : []);
+        var clean = [];
+        poses.forEach(function(p){
+          if(!p || typeof p!=='object') return;
+          var pos = normAiPos(p.pos);
+          var mean = String(p.meaning||p.cn||'').trim()
+            .replace(/[（(][^）)]*[）)]/g,' ')
+            .replace(/\//g,'；')
+            .replace(/^[a-z]+\.\s*/i,'')
+            .replace(/；+/g,'；').replace(/^；|；$/g,'').trim();
+          if(pos && mean) clean.push({pos:pos, meaning:mean});
+        });
+        out.push({en:en, spell:spell, fix:fix, poses:clean});
+      });
+      return out;
+    });
+  };
   window.aiCompletePasteWords = function(words){
     words = (words||[]).map(function(x){ return String(x||'').trim(); }).filter(Boolean);
     if(!words.length) return Promise.resolve([]);
