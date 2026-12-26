@@ -8933,17 +8933,25 @@ idbGetRaw().then(function(str){
     var wantPh = opt.phrases || 0, wantEx = opt.examples || 0, wantNt = opt.notes || 0;
     var needMean = !!opt.needMean;
     var have = (opt.havePhraseEn && opt.havePhraseEn.length) ? opt.havePhraseEn.join(' / ') : '';
+    /* allow 只在「补选中的」模式传入：提示词只列勾选字段，不再用「请给 0 条」诱导模型输出多余字段。
+       A=null（一键补充 / 在线查询 AI 补全）时下面拼出的提示词与原来逐字一致。 */
+    var A = opt.allow || null, ok = function(k){ return !A || !!A[k]; };
+    /* 字段模板用数组拼装：只勾音标时不会留下尾逗号，示例始终是合法 JSON。
+       A=null 时拼出的字符串与原来逐字一致。 */
+    var fields = ['"word":"规范写法"', '"phonetic":"/音标/"'];
+    if(needMean && ok('meaning')) fields.push('"poses":[{"pos":"n.","meaning":"中文释义"}]');
+    if(ok('phrases'))   fields.push('"phrases":[{"pos":"n|v|adj|adv|prep","text":"短语英文","cn":"短语中文"}]');
+    if(ok('examples'))  fields.push('"examples":[{"en":"英文例句","cn":"例句中文"}]');
+    if(ok('notes'))     fields.push('"notes":["简短记忆提示"]');
     return '你是英语词典助手。请为下面这个词/短语补充学习卡片内容，只输出 JSON，不要任何解释、不要 markdown 代码块。\n'
       + '字段要求：\n'
-      + '{"word":"规范写法","phonetic":"/音标/",'
-      + (needMean ? '"poses":[{"pos":"n.","meaning":"中文释义"}],' : '')
-      + '"phrases":[{"pos":"n|v|adj|adv|prep","text":"短语英文","cn":"短语中文"}],'
-      + '"examples":[{"en":"英文例句","cn":"例句中文"}],"notes":["简短记忆提示"]}\n'
+      + '{' + fields.join(',') + '}\n'
       + '规则：'
-      + 'phrases 请给 ' + wantPh + ' 条，pos 只能是 n v adj adv prep 之一（不带句点），每条必须带中文，最终写成「英文中文」紧挨着的形式，中间不要空格、不要破折号/冒号等任何分隔符（例：take care of照顾、be fond of喜欢）；'
-      + 'examples 请给 ' + wantEx + ' 条，必须是简单易懂的英文句子且必须带中文翻译，写成「英文例句中文翻译」紧挨着的形式，英文结尾标点后直接接中文，中间不要空格或换行（例：I am fond of music.我喜欢音乐。）；'
-      + 'notes 请给 ' + wantNt + ' 条，用中文，简短；'
+      + (ok('phrases') ? ('phrases 请给 ' + wantPh + ' 条，pos 只能是 n v adj adv prep 之一（不带句点），每条必须带中文，最终写成「英文中文」紧挨着的形式，中间不要空格、不要破折号/冒号等任何分隔符（例：take care of照顾、be fond of喜欢）；') : '')
+      + (ok('examples') ? ('examples 请给 ' + wantEx + ' 条，必须是简单易懂的英文句子且必须带中文翻译，写成「英文例句中文翻译」紧挨着的形式，英文结尾标点后直接接中文，中间不要空格或换行（例：I am fond of music.我喜欢音乐。）；') : '')
+      + (ok('notes') ? ('notes 请给 ' + wantNt + ' 条，用中文，简短；') : '')
       + (have ? ('已有短语，不要重复也不要同义替换：' + have + '；') : '')
+      + (A ? '只输出上面列出的字段，完全不要输出未列出的字段；' : '')
       + '查不到就返回空数组，不要编造，只输出需要的数量。\n'
       + '待查询内容：'+word;
   }
@@ -9049,7 +9057,19 @@ idbGetRaw().then(function(str){
     el.value = cur.replace(/\s+$/,'') + (cur.trim()?'\n':'') + add.join('\n');
     return true;
   }
-  function fillFormAppend(d){
+  function fillFormAppend(d, allow){
+    /* 「补选中的」模式的硬闸门：AI 有时会不按数量要求把多余字段一并返回，
+       这里先按勾选裁掉未选字段，后面原有回填代码完全不用改，也不会误写。
+       allow 为空（一键补充）时 d 原样传入，行为不变。 */
+    if(allow){
+      d = {
+        phonetic: allow.phonetic ? d.phonetic : '',
+        poses:    allow.meaning  ? d.poses    : null,
+        phrases:  allow.phrases  ? d.phrases  : null,
+        examples: allow.examples ? d.examples : null,
+        notes:    allow.notes    ? d.notes    : null
+      };
+    }
     var added=[], skipped=[];
     // 音标
     try{
@@ -9134,7 +9154,7 @@ idbGetRaw().then(function(str){
     var c=cfg();
     if(!c.url){ openSettings(); aiToast('请先填写 Worker 地址并保存'); return; }
     var cnt=aiCurrentCounts();
-    var wantPh=0, wantEx=0, wantNt=0;
+    var wantPh=0, wantEx=0, wantNt=0, allow=null;
     if(mode === 'pick'){
       var pH0=$('aiPickPhonetic'), pP=$('aiPickPhrase'), pE=$('aiPickExample'), pN=$('aiPickNote');
       if(!(pH0 && pH0.checked) && !(pP && pP.checked) && !(pE && pE.checked) && !(pN && pN.checked)){ aiToast('请先勾选要补充的内容'); return; }
@@ -9142,6 +9162,8 @@ idbGetRaw().then(function(str){
       if(pP && pP.checked) wantPh = 1;
       if(pE && pE.checked) wantEx = 1;
       if(pN && pN.checked) wantNt = 1;
+      allow = { phonetic: !!(pH0 && pH0.checked), meaning: false,
+                phrases: !!(pP && pP.checked), examples: !!(pE && pE.checked), notes: !!(pN && pN.checked) };
     } else {
       if(cnt.phrases >= 3 && cnt.examples >= 2 && cnt.notes >= 2){ aiToast('短语已≥3、例句已≥2、备注已≥2，无需一键补充'); return; }
       wantPh = Math.max(0, 3 - cnt.phrases);
@@ -9151,10 +9173,10 @@ idbGetRaw().then(function(str){
     var btn = (mode === 'pick') ? $('aiFillPickBtn') : $('aiFillBtn2');
     var busy = (mode === 'pick') ? '⏳ 补充中…' : '⏳ 一键补充中…';
     if(btn){ btn.disabled=true; btn.dataset._t=btn.textContent; btn.textContent=busy; }
-    callAI([{role:'user',content:buildPrompt(word, {phrases:wantPh, examples:wantEx, notes:wantNt, needMean:!cnt.meaning, havePhraseEn:aiPhraseEnList()})}], {max_tokens:1024, temperature:0.2}).then(function(txt){
+    callAI([{role:'user',content:buildPrompt(word, {phrases:wantPh, examples:wantEx, notes:wantNt, needMean:(mode==='pick'?false:!cnt.meaning), havePhraseEn:aiPhraseEnList(), allow:allow})}], {max_tokens:1024, temperature:0.2}).then(function(txt){
       var d=extractJSON(txt);
       if(!d || typeof d!=='object') throw new Error('返回内容无法解析');
-      var r=fillFormAppend(d);
+      var r=fillFormAppend(d, allow);
       var msg='✨ 补充完成';
       if(r.added.length) msg+='：新增 '+r.added.join('、');
       if(r.skipped.length) msg+='（已有内容未覆盖：'+r.skipped.join('、')+'）';
