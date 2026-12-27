@@ -6480,8 +6480,9 @@ function onPosChange(blockId, pos) {
 
 function refreshGroupSelect() {
   const sel = document.getElementById('wordGroup');
-  sel.innerHTML = DB.groups.map(g=>`<option value="${g.id}">${escapeHtml(g.icon||'📁')} ${escapeHtml(g.name)}</option>`).join('') ||
-    '<option value="">请先创建分组</option>';
+  sel.innerHTML = '<option value="">🚫 无分组</option>' +
+    (DB.groups.map(g=>`<option value="${g.id}">${escapeHtml(g.icon||'📁')} ${escapeHtml(g.name)}</option>`).join('') ||
+    '<option value="">请先创建分组</option>');
   // 编辑已有单词：把该单词的全部归属分组都选中
   if(currentEditWordId){
     const w = DB.words.find(w=>w.id===currentEditWordId);
@@ -6498,6 +6499,7 @@ function refreshGroupSelect() {
 function saveWord() {
   const wasEdit = !!currentEditWordId;   // 保存前是否为编辑模式（closeModal 会复位编辑态）
   const sel = document.getElementById('wordGroup');
+  const noGroupPicked = [...sel.selectedOptions].some(o=>o.value==='');
   const selectedGroupIds = [...sel.selectedOptions].map(o=>o.value).filter(Boolean);
   const groupId = selectedGroupIds[0] || '';
   const en = document.getElementById('wordEn').value.trim();
@@ -6575,7 +6577,7 @@ function saveWord() {
     if(exist && exist.id !== w.id){
       showToast('该单词已存在，请换一个'); return;
     }
-    const finalIds = selectedGroupIds.length>0 ? selectedGroupIds : getWordGroupIds(w);
+    const finalIds = noGroupPicked ? [] : (selectedGroupIds.length>0 ? selectedGroupIds : getWordGroupIds(w));
     addWordToGroups(w, finalIds);
     Object.assign(w,{en, poses, phrases, examples, labels, affixes});
     if(phonetic){ if(!String(w.phonetic||'').trim()) w.phonetic = phonetic; } else { w.phonetic = ''; }
