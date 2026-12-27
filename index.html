@@ -1516,32 +1516,6 @@ body.theme-dark .phrase-lookup-close{ color:#b2bec3; }
 </div>
 
 <!-- 主页 -->
-<!-- 短语页：排版与单词页一致，分组按短语属性 -->
-<div class="page" id="page-phrases">
-  <div class="container">
-    <div class="search-bar" style="position:sticky;top:0;z-index:50;background:var(--light-gray);padding-top:8px;">
-      <div class="search-input-wrap" style="position:relative;">
-        <span>🔍</span>
-        <input type="text" id="phrasesSearchInput" placeholder="搜索短语/释义..." oninput="doPhrasesSearch()" onkeydown="if(event.key==='Enter')doPhrasesSearch();" />
-        <button onclick="clearPhrasesSearch()" style="border:none;background:none;font-size:15px;cursor:pointer;color:var(--gray);">✕</button>
-        <div class="search-suggest" id="phrasesSearchSuggest"></div>
-        <div class="search-live-hint" id="phrasesSearchLiveHint"></div>
-      </div>
-      <div class="search-type-tabs" id="phrasesSearchTabs">
-        <span class="search-tab active" data-type="en" onclick="setPhrasesSearchType('en',this)">英文</span>
-        <span class="search-tab" data-type="cn" onclick="setPhrasesSearchType('cn',this)">中文</span>
-      </div>
-    </div>
-    <div class="words-group-filter" id="phrasesGroupFilter"></div>
-    <div class="words-toolbar" id="phrasesToolbar">
-      <div class="order-toggle">
-        <button id="phraseOrderAscBtn" class="order-btn active" title="按短语 A→Z 排序">A→Z</button>
-        <button id="phraseOrderShuffleBtn" class="order-btn" title="随机打乱">🔀</button>
-      </div>
-    </div>
-    <div id="phrasesList"></div>
-  </div>
-</div>
 <div class="page active" id="page-home">
   <div class="container">
     <!-- 搜索 -->
@@ -2072,9 +2046,6 @@ body.theme-dark .swp-card{ background:#353b48; }
   </button>
   <button data-page="words" onclick="switchPage('words',this)">
     <span class="nav-icon" data-nav="words">📝</span>单词
-  </button>
-  <button data-page="phrases" onclick="switchPage('phrases',this)">
-    <span class="nav-icon" data-nav="phrases">🔤</span>短语
   </button>
   <button data-page="study" onclick="switchPage('study',this)">
     <span class="nav-icon" data-nav="study">🧠</span>背诵
@@ -10260,7 +10231,26 @@ idbGetRaw().then(function(str){
     t = t.replace(/^```(?:json)?\s*/i,'').replace(/```\s*$/,'').trim();
     var a = t.indexOf('['), b = t.lastIndexOf(']');
     if(a >= 0 && b > a) t = t.slice(a, b+1);
-    var d = JSON.parse(t);
+    var d;
+    try { d = JSON.parse(t); }
+    catch(e){
+      // 输出被 max_tokens 截断：数组尾部缺 ] 或最后一个对象写了一半。
+      // 按「{} 深度」扫描，找最后一个完整的顶层数组元素（忽略字符串里的括号、
+      // 也忽略 poses 内嵌对象），截到那里再补 ']'，只丢弃末尾不完整那一项。
+      var body = a >= 0 ? t.slice(a) : t;
+      var depth = 0, inStr = false, esc = false, lastTop = -1;
+      for(var qi=0; qi<body.length; qi++){
+        var ch = body.charAt(qi);
+        if(inStr){ if(esc) esc=false; else if(ch==='\\') esc=true; else if(ch==='"') inStr=false; continue; }
+        if(ch==='"'){ inStr=true; continue; }
+        if(ch==='{') depth++;
+        else if(ch==='}'){ depth--; if(depth===0) lastTop=qi; }
+      }
+      if(lastTop > 0){
+        var fixed = body.slice(0, lastTop+1).replace(/,\s*$/, '') + ']';
+        try { d = JSON.parse(fixed); } catch(e2){ throw e; }
+      } else throw e;
+    }
     if(!Array.isArray(d)){
       if(d && Array.isArray(d.items)) d = d.items;
       else if(d && Array.isArray(d.words)) d = d.words;
@@ -10295,13 +10285,42 @@ idbGetRaw().then(function(str){
     });
     return clean;
   }
-  /* ---- 粘贴导入「AI 补齐 + 拼写检测」：一次请求同时做两件事 ----
-     返回 [{en, spell:'ok'|'bad', fixes:[最多4个], poses:[{pos,meaning}]}]
-     在 IIFE 内复用 callAI / cfg，请求格式与其余 AI 功能完全一致。 */
-  window.aiCompletePasteWordsChecked = function(words){
-    words = (words||[]).map(function(x){ return String(x||'').trim(); }).filter(Boolean);
-    if(!words.length) return Promise.resolve([]);
-    var prompt = '你是英语词典助手。下面给你一组英文单词，请做两件事：\n'
+  /* ---- 粘贴导入「词数多」的分批参数 ----
+     一次把 200 个词塞进 4096 max_tokens 的输出里，模型会主动把每个词压缩到 1 个词性，
+     甚至 JSON 写一半被截断导致整批失败。改成每批 20 词、最多 3 批并发，每批仍是 4096，
+     单批输出约 1~2k tokens，宽松到没必要压缩；批与批之间互不牵连。 */
+  var PASTE_AI_CHUNK = 20;
+  var PASTE_AI_CONCURRENCY = 3;
+  function chunkWords(words, n){
+    var out = [];
+    for(var i=0; i<words.length; i+=n) out.push(words.slice(i, i+n));
+    return out;
+  }
+  // 有限并发地跑各批，永远 resolve（单批失败也记录，不整批 reject）
+  function runPasteChunks(chunks, fn){
+    return new Promise(function(resolve){
+      var out = new Array(chunks.length), next = 0, active = 0;
+      if(!chunks.length) return resolve(out);
+      function pump(){
+        while(active < PASTE_AI_CONCURRENCY && next < chunks.length){
+          (function(k){
+            active++;
+            fn(chunks[k]).then(function(v){ out[k] = { arr: v }; },
+                              function(e){ out[k] = { err: e }; })
+              .then(function(){
+                active--;
+                if(next >= chunks.length && active === 0) resolve(out);
+                else pump();
+              });
+          })(next++);
+        }
+      }
+      pump();
+    });
+  }
+  // 主检测提示词（内容一字未改，只从原函数里抽出来供每批复用）
+  function pasteCheckedPrompt(words){
+    return '你是英语词典助手。下面给你一组英文单词，请做两件事：\n'
       + '① 检查每个单词的英文拼写是否正确；若明显拼错，给出最多 4 个「最接近的可能正确拼写」，按接近程度从高到低排列（例：appel → ["apple","appeal","appear"]，可能是多/少字母、字母颠倒等，不要只给一个）。\n'
       + '② 为每个单词补充「最常见词性 + 对应中文释义」；拼错的词请按 fixes 里排第一的那个正确形式来补。\n'
       + '只输出 JSON 数组，不要任何解释、不要 markdown 代码块。\n'
@@ -10315,18 +10334,56 @@ idbGetRaw().then(function(str){
       + '6. en 原样回填我给的英文单词，不要改写、不要加音标、不要加复数或时态还原；正确拼写只写在 fixes 里。\n'
       + '7. 只输出我给出的这些单词，按原顺序，不新增、不遗漏；数组长度必须与单词数一致。每个单词（含 bad）都要给 poses。\n'
       + '单词列表（共 ' + words.length + ' 个）：\n' + words.join('\n');
-    return callAI([{role:'user',content:prompt}], {max_tokens:4096, temperature:0.2}).then(function(txt){
-      var arr = parseAiArr(txt), out = [];
-      arr.forEach(function(it){
-        if(!it || typeof it!=='object') return;
-        var en = String(it.en||it.word||'').trim();
-        if(!en) return;
-        var spell = String(it.spell||'').trim().toLowerCase()==='bad' ? 'bad' : 'ok';
-        // 兼容旧返回里的单值 fix
-        var fixes = spell==='bad' ? cleanFixes(it.fixes || it.fix, en) : [];
-        if(spell==='bad' && !fixes.length) spell='ok';
-        out.push({en:en, spell:spell, fixes:fixes, fix:fixes[0]||'', poses:cleanPoses(it.poses||it.meanings)});
+  }
+  // 把 AI 返回的一项归一化成调用方能直接用的结构（逻辑与原版一致）
+  function normCheckedItem(it, en){
+    var spell = String(it.spell||'').trim().toLowerCase()==='bad' ? 'bad' : 'ok';
+    // 兼容旧返回里的单值 fix
+    var fixes = spell==='bad' ? cleanFixes(it.fixes || it.fix, en) : [];
+    if(spell==='bad' && !fixes.length) spell='ok';
+    return {en:en, spell:spell, fixes:fixes, fix:fixes[0]||'', poses:cleanPoses(it.poses||it.meanings)};
+  }
+  /* ---- 粘贴导入「AI 补齐 + 拼写检测」：分批请求，对外接口不变 ----
+     返回 [{en, spell:'ok'|'bad', fixes:[最多4个], poses:[{pos,meaning}]}]，顺序与入参一致。
+     调用方 parsePasteInput 一行不用改：它本来就按 en 建 map，且已有「AI 未返回 → 保留原文」的降级分支。 */
+  window.aiCompletePasteWordsChecked = function(words){
+    words = (words||[]).map(function(x){ return String(x||'').trim(); }).filter(Boolean);
+    if(!words.length) return Promise.resolve([]);
+    var chunks = chunkWords(words, PASTE_AI_CHUNK);
+    if(chunks.length > 1){
+      try { showToast('共 ' + words.length + ' 个词，分 ' + chunks.length + ' 批检测补齐中…'); } catch(e){}
+    }
+    return runPasteChunks(chunks, function(chunk){
+      return callAI([{role:'user',content:pasteCheckedPrompt(chunk)}], {max_tokens:4096, temperature:0.2})
+        .then(function(txt){ return parseAiArr(txt); });
+    }).then(function(res){
+      var out = [], failed = 0;
+      res.forEach(function(r, ci){
+        var chunk = chunks[ci];
+        if(!r || r.err || !Array.isArray(r.arr)){
+          // 单批失败：只影响这一批，按「AI 未返回」处理，让调用方保留原文继续走其余批次
+          failed += chunk.length;
+          chunk.forEach(function(en){ out.push({en:en, spell:'ok', fixes:[], fix:'', poses:[]}); });
+          return;
+        }
+        var byEn = {};
+        r.arr.forEach(function(it){
+          if(!it || typeof it!=='object') return;
+          var en = String(it.en||it.word||'').trim();
+          if(!en) return;
+          byEn[en.toLowerCase()] = normCheckedItem(it, en);
+        });
+        // 截断兜底后仍缺失的词，同样按「未返回」补空项，保证数组长度与原顺序不变
+        chunk.forEach(function(en){
+          var x = byEn[en.toLowerCase()];
+          out.push(x || {en:en, spell:'ok', fixes:[], fix:'', poses:[]});
+        });
       });
+      if(failed){
+        try { showToast('⚠️ ' + failed + ' 个词 AI 未返回结果，已保留原文，其余正常补齐'); } catch(e){}
+      }
+      // 全部批次都失败：交给调用方 fail() 明确报错、禁用导入，不伪装成成功
+      if(failed === words.length) throw new Error('AI 请求失败或返回无法解析');
       return out;
     });
   };
