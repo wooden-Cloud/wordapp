@@ -115,6 +115,15 @@ body {
 .search-input-wrap input {
   flex:1; border:none; outline:none; font-size:15px; background:transparent;
 }
+/* 搜索结果 / 交集筛选态：搜索框 ✕ 变「结束筛选」，点它仍等价点 ✕ 回到普通状态 */
+.ws-end-filter{
+  font-size:12px !important; color:var(--primary) !important;
+  border:1px solid var(--primary) !important; border-radius:8px !important;
+  background:#fff !important; padding:3px 8px !important;
+  white-space:nowrap; line-height:1.4; flex:0 0 auto;
+}
+.ws-end-filter:active{ background:#eef2ff !important; transform:scale(.95); }
+body.theme-dark .ws-end-filter{ background:#353b48 !important; }
 /* 实时建议下拉 */
 .search-suggest {
   display:none; position:absolute; top:100%; left:0; right:0; z-index:80;
@@ -293,6 +302,11 @@ body.theme-dark .ph-copy-btn{ border-color:#636e72; color:#b2bec3; }
   }
   .order-btn.active{ background:var(--primary); color:#fff; }
   .order-btn:active{ transform:scale(.94); }
+  /* 搜索结果按关键词相似度保序时，排序按钮不可用 */
+  .order-btn.order-locked, .order-btn.order-locked:active{
+    opacity:.45; filter:grayscale(.85); cursor:not-allowed; transform:none;
+  }
+  body.theme-dark .order-btn.order-locked{ opacity:.4; }
 
   /* 单词页工具栏：排序按钮 + 批量删除按钮 始终同一行
      A-Z / shuffle 死锁在最左侧，批量删除按钮贴最右侧 */
@@ -1684,7 +1698,7 @@ body.theme-dark .phrase-lookup-close{ color:#b2bec3; }
       <div class="search-input-wrap" style="position:relative;">
         <span>🔍</span>
         <input type="text" id="wordsSearchInput" placeholder="搜索单词/释义/标签..." oninput="doWordsSearch()" autocomplete="off">
-        <button onclick="clearWordsSearch()" style="border:none;background:none;font-size:18px;color:#999;">✕</button>
+        <button id="wordsSearchClearBtn" onclick="clearWordsSearch()" title="清空搜索" style="border:none;background:none;font-size:18px;color:#999;">✕</button>
         <div class="search-suggest" id="wordsSearchSuggest"></div>
         <div class="search-live-hint" id="wordsSearchLiveHint"></div>
       </div>
@@ -6492,6 +6506,7 @@ function confirmAddToDerivative() {
 function viewDerivative(id) {
   const dg = DB.derivatives.find(x=>x.id===id);
   if(!dg){ showToast('该派生词组不存在'); return; }
+  if(applySearchIntersection('derivative', id)){ finishSearchIntersection('derivative', id); return; }
   // 先设置筛选状态，再切换页面（switchPage 内部会调用 renderWords，必须在此之前准备好状态）
   window._currentDerivativeId = id;
   window._currentAffixId = null;
@@ -6807,17 +6822,18 @@ function multiDeleteWords(){
   if(_multiSelIds.size===0){ showToast('请先勾选要删除的单词'); return; }
   const btn = document.getElementById('wordsMultiEnter');
   const mode = (btn && btn.dataset.mode==='remove') ? 'remove' : 'delete';
-  // 移除模式必须处于某个具体分组内，否则无法判定从哪个分组移除
-  if(mode==='remove' && !window._currentGroupId){ showToast('请先选择一个具体分组'); return; }
+  // 移除模式必须处于某个具体分组内：普通态读 _currentGroupId，交集态读 viewFilter 的 group id
+  const cur0 = effectiveRemoveGroupId();
+  if(mode==='remove' && !cur0){ showToast('请先选择一个具体分组'); return; }
   const ids = [..._multiSelIds].map(String);
-  const g = mode==='remove' ? DB.groups.find(x=>x.id===window._currentGroupId) : null;
+  const g = mode==='remove' ? DB.groups.find(x=>x.id===cur0) : null;
   const confirmText = mode==='remove'
     ? ('确认把 '+_multiSelIds.size+' 个单词移出「'+ (g?g.name:'该分组') +'」？移除后会自动归入「无分组」')
     : ('确认删除 '+_multiSelIds.size+' 个单词？此操作不可撤销');
   showConfirm(confirmText, ()=>{
     if(mode==='remove'){
       // 批量移除：仅把选中单词从该分组中移出，groupIds 变空即归入「无分组」，单词本身不删除
-      const cur = String(window._currentGroupId);
+      const cur = String(effectiveRemoveGroupId() || cur0);
       DB.words.forEach(w=>{
         if(ids.includes(String(w.id))){
           w.groupIds = (w.groupIds||[]).filter(x=>String(x)!==cur);
@@ -6831,6 +6847,8 @@ function multiDeleteWords(){
       DB.derivatives = DB.derivatives.filter(dg=>dg.wordIds.length>0);
       saveDB();
     }
+    // 交集态：移出分册或彻底删除后，同步刷新结果，避免已不属于该视图的词残留
+    refreshSearchIntersection();
     _multiSelMode=false; _multiSelIds=new Set();
     document.getElementById('page-words').classList.remove('words-multisel');
     document.getElementById('wordsMultiBar').classList.remove('show');
@@ -6864,6 +6882,7 @@ function toggleFav(id, btn){
   if(wordsGroupFilter==='fav'){
     const list = document.getElementById('wordsList');
     if(list && list.querySelector('.word-card[data-id="'+w.id+'"]')){
+      refreshSearchIntersection();   // 收藏交集态：取消收藏后同步剔除
       renderWords();
     }
   }
@@ -6876,6 +6895,14 @@ function toggleFav(id, btn){
 function refreshBatchDelBtn() {
   const btn = document.getElementById('wordsMultiEnter');
   if(!btn) return;
+  // 交集态：词缀 / 派生词 / 标签 / 收藏 / 无分组都不是「具体分册」，不提供移出
+  const simRes = window._searchResults;
+  if(simRes && simRes.searchSim && simRes.viewFilter && typeof simRes.viewFilter==='object'){
+    const isGroup = simRes.viewFilter.type==='group';
+    btn.textContent = isGroup ? '批量移出' : '批量删除';
+    btn.dataset.mode = isGroup ? 'remove' : 'delete';
+    return;
+  }
   const isRemove = (wordsGroupFilter!=='all' && wordsGroupFilter!=='nogroup' && wordsGroupFilter!=='fav' && wordsGroupFilter.indexOf('label:')!==0);
   btn.textContent = isRemove ? '批量移出' : '批量删除';
   btn.dataset.mode = isRemove ? 'remove' : 'delete';
@@ -6918,14 +6945,23 @@ function removeHydrateBanner(){
 
 function renderWords() {
   const container = document.getElementById('wordsList');
-  // 分组筛选栏与 _currentGroupId 保持同步
+  const simRes = window._searchResults;
+  // 相似度保序态（含与分册做交集后）仍按关键词相似度排列，排序按钮继续置灰
+  const simActive = !!(simRes && simRes.searchSim);
+  const simFilter = (simActive && simRes.viewFilter && typeof simRes.viewFilter === 'object') ? simRes.viewFilter : null;
+  // 分组筛选栏与 _currentGroupId 保持同步（交集态由 _searchResults.viewFilter 接管，不污染状态位）
   // 只有真实分组 id 才写入 _currentGroupId；all / nogroup / fav / label:xxx(伪分组) 都不污染
-  if(wordsGroupFilter!=='all' && wordsGroupFilter!=='nogroup' && wordsGroupFilter!=='fav' && wordsGroupFilter.indexOf('label:')!==0 && wordsGroupFilter.indexOf('affix:')!==0 && wordsGroupFilter.indexOf('derivative:')!==0){ window._currentGroupId = wordsGroupFilter; }
+  if(!simFilter && wordsGroupFilter!=='all' && wordsGroupFilter!=='nogroup' && wordsGroupFilter!=='fav' && wordsGroupFilter.indexOf('label:')!==0 && wordsGroupFilter.indexOf('affix:')!==0 && wordsGroupFilter.indexOf('derivative:')!==0){ window._currentGroupId = wordsGroupFilter; }
   renderWordsGroupFilter();
   refreshBatchDelBtn();
+  syncWordsSearchEndBtn();
   let words = DB.words;
   let title = '全部单词';
-  if(window._currentGroupId){
+  if(simFilter){
+    // 搜索结果 ∩ 所选视图：只显示交集，顺序仍是搜索引擎的关键词相似度
+    words = simRes;
+    title = '搜索结果 · ' + simFilter.name;
+  } else if(window._currentGroupId){
     const g = DB.groups.find(g=>g.id===window._currentGroupId);
     title = g ? g.name : '全部单词';
     words = words.filter(w=>wordInGroup(w, window._currentGroupId));
@@ -6961,12 +6997,17 @@ function renderWords() {
   }
   document.getElementById('pageTitle').textContent = title;
 
+  // 相似度保序态：从「查看全部 n 条结果」进入后一直有效，含与各视图做交集后的结果。
+  // 点「全部单词」/ 离开再回来 / 清空搜索会清掉 _searchResults，随即解除置灰并恢复常规排序。
+  const simLocked = simActive;
+  if(typeof window.syncWordOrderLock === 'function') window.syncWordOrderLock(simLocked);
+
   // 单词页排序：asc=A→Z 字典序 / shuffle=随机打乱 / levelAsc=熟练度由低到高 / levelDesc=熟练度由高到低
   //            contentDesc=只显示有内容的单词 + 内容权重由高到低（短语3+例句2+备注1，可叠加）
   const order = (localStorage.getItem('wordPageOrder')||'asc');
   // 「内容排序」自动只显示有内容的单词（短语/例句/备注至少有一项）
   // 「按内容排序↓」是唯一的内容排序态，点一次即生效，没有升序（↑）这一档
-  if(window._searchResults && window._searchResults.searchSim){
+  if(simLocked){
     // 「查看全部 n 条结果」：保持搜索引擎的关键词相似度顺序，不做 A→Z / 随机 / 等级 / 内容排序
   }else if(order === 'contentDesc'){
     words = words.filter(function(w){ return contentWeight(w) > 0; });
@@ -7125,8 +7166,8 @@ function delWord(id) {
   const inGroup = (w.groupIds||[]).length > 0;
   if(inGroup){
     showConfirm('该单词在多个分组中共享进度。要「仅从当前分组移除」还是「彻底删除所有记录」？',
-      ()=>{ DB.words = DB.words.filter(x=>String(x.id)!==String(id)); saveDB(); renderWords(); showToast('单词已彻底删除'); },
-      ()=>{ addWordToGroups(w, getWordGroupIds(w).filter(g=>g!==window._currentGroupId)); saveDB(); renderWords(); showToast('已仅从当前分组移除'); }
+      ()=>{ DB.words = DB.words.filter(x=>String(x.id)!==String(id)); saveDB(); refreshSearchIntersection(); renderWords(); showToast('单词已彻底删除'); },
+      ()=>{ const cur=effectiveRemoveGroupId(); addWordToGroups(w, getWordGroupIds(w).filter(g=>g!==cur)); saveDB(); refreshSearchIntersection(); renderWords(); showToast('已仅从当前分组移除'); }
     );
     return;
   }
@@ -7185,9 +7226,116 @@ function renderLabelFilterChips(){
   return h;
 }
 
+/* ===== 搜索结果 ∩ 筛选视图 =====
+   处于「查看全部 n 条结果」的相似度保序态时，点分册 / 收藏 / 标签 / 词缀 / 派生词，
+   显示的是「完整搜索结果 ∩ 该视图」，而不是整个视图；顺序仍是关键词相似度。 */
+function searchFilterInfo(type, id){
+  if(type==='group'){ const g=DB.groups.find(x=>x.id===id); return {type,id,name:g?g.name:'全部单词',match:function(w){return wordInGroup(w,id);}}; }
+  if(type==='nogroup') return {type,id:'nogroup',name:'无分组',match:function(w){const g=getWordGroupIds(w);return g.length===0||(g.length===1&&!g[0]);}};
+  if(type==='fav') return {type,id:'fav',name:'收藏',match:function(w){return !!w.fav;}};
+  if(type==='label'){ const l=DB.labels.find(x=>x.id===id); return {type,id,name:l?l.name:'标签',match:function(w){return !!(w.labels&&w.labels.includes(id));}}; }
+  if(type==='affix'){ const a=DB.affixes.find(x=>x.id===id); return {type,id,name:a?a.name:'词缀',match:function(w){return !!(w.affixes&&w.affixes.includes(id));}}; }
+  if(type==='derivative'){ const d=DB.derivatives.find(x=>x.id===id); return {type,id,name:d?d.name:'派生词组',match:function(w){return !!(d&&d.wordIds.includes(w.id));}}; }
+  return null;
+}
+/* 交集基于「完整 30 条搜索结果」重新计算，切到另一个分册不会越点越少。
+   返回 false 表示当前不在搜索结果态，调用方按原有逻辑处理。 */
+function applySearchIntersection(type, id){
+  const res = window._searchResults;
+  if(!(res && res.searchSim) || !res.base) return false;
+  const info = searchFilterInfo(type, id);
+  if(!info) return false;
+  const kept = res.base.filter(info.match);
+  kept.searchSim = true;
+  kept.base = res.base;
+  kept.viewFilter = {type:info.type, id:info.id, name:info.name};
+  window._searchResults = kept;
+  return true;
+}
+function searchFilterChip(type, id){
+  if(type==='label') return 'label:' + id;
+  if(type==='affix') return 'affix:' + id;
+  if(type==='derivative') return 'derivative:' + id;
+  return id;
+}
+/* 交集态只改状态位并重画，不切页、不清搜索结果 */
+/* 「移出某个分组」所依据的分组 id：
+   普通态用 _currentGroupId；「搜索结果 ∩ 分册」的交集态刻意不污染状态位，
+   改由结果数组上的 viewFilter.id 提供（否则批量移出会误报「请先选择一个具体分组」）。 */
+function effectiveRemoveGroupId(){
+  const res = window._searchResults;
+  if(res && res.searchSim && res.viewFilter && res.viewFilter.type==='group') return res.viewFilter.id;
+  return window._currentGroupId || null;
+}
+/* 词语归属发生变化（移出分册 / 取消收藏）后，从完整结果基准重新求交集，
+   避免已不属于该视图的词仍残留在交集列表里（视觉上像没移出成功）。 */
+function refreshSearchIntersection(){
+  const res = window._searchResults;
+  if(!(res && res.searchSim && res.base)) return false;
+  // 先剔除已被彻底删除的词，再按当前视图重新求交集（基准与展示数组同步瘦身）
+  const alive = new Set(DB.words.map(w=>String(w.id)));
+  res.base = res.base.filter(w=>alive.has(String(w.id)));
+  if(res.viewFilter && typeof res.viewFilter==='object'){
+    const vf = res.viewFilter;
+    return applySearchIntersection(vf.type, vf.id);
+  }
+  const kept = res.base.slice();
+  kept.searchSim = true; kept.base = res.base;
+  window._searchResults = kept;
+  return true;
+}
+/* 「📚 全部单词」在筛选态内部使用：只去掉分册/标签/词缀/派生词等交集，
+   回到完整的关键词相似度结果；筛选态本身（置灰、相似度顺序、30 条基准）原样保留。
+   真正退出筛选由「结束筛选」（清空搜索 / 离开再回来）负责，它们会回到普通视图。 */
+function showFullSearchResults(){
+  const res = window._searchResults;
+  if(!(res && res.searchSim)) return false;
+  if(res.base){
+    const kept = res.base.slice();
+    kept.searchSim = true;
+    kept.base = res.base;          // 不挂 viewFilter = 无交集
+    window._searchResults = kept;
+  } else {
+    delete res.viewFilter;         // 老数据兜底：只退交集，不退出筛选态
+  }
+  return true;
+}
+function finishSearchIntersection(type, id){
+  wordsGroupFilter = searchFilterChip(type, id);
+  window._currentGroupId = null;
+  window._currentDerivativeId = null;
+  window._currentAffixId = null;
+  window._currentLabelId = (type==='label') ? id : null;
+  _wordPage = 1;
+  renderWordsGroupFilter();
+  refreshBatchDelBtn();
+  renderWords();
+}
+
 function filterWordsByGroup(id, el) {
   // 切换筛选/视图必须回到第 1 页，否则会停在上一视图的页码上（甚至超出新结果的总页数）
   _wordPage = 1;
+  // 搜索结果态点「其它分册」：显示 完整搜索结果 ∩ 该分册，而不是整个分册
+  const simRes = window._searchResults;
+  const simActive = !!(simRes && simRes.searchSim);
+  // 点「📚 全部单词」仍在筛选态：只去掉交集，回到完整关键词结果，不退出筛选
+  if(id==='all' && simActive) showFullSearchResults();
+  const intersected = (simRes && simRes.searchSim && id!=='all')
+    ? applySearchIntersection((id==='nogroup'||id==='fav') ? id : 'group', id) : false;
+  if(intersected){
+    wordsGroupFilter = id;
+    window._currentGroupId = null;
+    window._currentDerivativeId = null;
+    window._currentAffixId = null;
+    window._currentLabelId = null;
+    localStorage.setItem('wgfCollapsed','0');
+    const box0 = document.getElementById('wordsGroupFilter');
+    if(box0){ box0.classList.remove('collapsed'); const t0=document.getElementById('wgfToggle'); if(t0)t0.textContent='▼'; }
+    renderWordsGroupFilter();
+    refreshBatchDelBtn();
+    renderWords();
+    return;
+  }
   wordsGroupFilter = id;
   // 从分组筛选栏切走时，清除标签筛选状态
   if(id!=='all'){
@@ -7205,7 +7353,8 @@ function filterWordsByGroup(id, el) {
     window._currentGroupId = id;
   }
   window._currentDerivativeId = null;
-  window._searchResults = null;
+  // 点「全部单词」且处于筛选态时不退出筛选；其余情况清掉结果，回到普通视图
+  if(!(id==='all' && simActive)) window._searchResults = null;
   // 切换到具体分组或无分组时自动展开，避免所选分组不可见
   if(id!=='all'){
     localStorage.setItem('wgfCollapsed','0');
@@ -7270,12 +7419,12 @@ function openWordDetail(id){
           ()=>{
             closeModal('modalWordDetail');
             DB.words = DB.words.filter(x=>String(x.id)!==String(targetId));
-            saveDB(); renderWords(); renderWordsGroupFilter(); showToast('单词已彻底删除');
+            saveDB(); refreshSearchIntersection(); renderWords(); renderWordsGroupFilter(); showToast('单词已彻底删除');
           },
           ()=>{
             closeModal('modalWordDetail');
-            addWordToGroups(target, getWordGroupIds(target).filter(g=>g!==window._currentGroupId));
-            saveDB(); renderWords(); renderWordsGroupFilter(); showToast('已仅从当前分组移除');
+            addWordToGroups(target, getWordGroupIds(target).filter(g=>g!==effectiveRemoveGroupId()));
+            saveDB(); refreshSearchIntersection(); renderWords(); renderWordsGroupFilter(); showToast('已仅从当前分组移除');
           }
         );
         return;
@@ -7787,6 +7936,10 @@ function showAffixSuggest(kw, boxId, inputId){
 function searchByAffix(affixId, boxId, inputId){
   const a = DB.affixes.find(x=>x.id===affixId);
   if(!a){ showToast('该词缀不存在'); return; }
+  if(applySearchIntersection('affix', affixId)){
+    hideSuggest(boxId||'searchSuggest'); hideSuggest(boxId==='wordsSearchSuggest'?'searchSuggest':'wordsSearchSuggest');
+    finishSearchIntersection('affix', affixId); return;
+  }
   // 先设置筛选状态，再切换页面（switchPage 内部会调用 renderWords，必须在此之前准备好状态）
   window._currentAffixId = affixId;
   wordsGroupFilter = 'affix:' + affixId;
@@ -7834,6 +7987,8 @@ function confirmSuggestAll(boxId, inputId){
   results = results.slice(0, 30);
   // 标记挂在结果数组自身：所有已有的 _searchResults = null 会自动清掉它
   results.searchSim = true;
+  // 交集基准：完整 30 条结果，切到任意分册都从它重新取交集
+  results.base = results.slice();
   window._searchResults = results;
   hideSuggest(boxId);
   window._currentGroupId = null;
@@ -7870,7 +8025,23 @@ function clearSearch(){
   document.getElementById('searchInput').value='';
   hideSuggest('searchSuggest');
   document.getElementById('searchResultArea').innerHTML='';
+  const wasSim = !!(window._searchResults && window._searchResults.searchSim);
   window._searchResults = null;
+  // 清掉的正是搜索结果态、且当前停在单词页时立刻重画，避免残留交集标题与置灰按钮
+  const pw = document.getElementById('page-words');
+  if(wasSim && pw && pw.classList.contains('active')) renderWords();
+  syncWordsSearchEndBtn();
+}
+/* 搜索结果/交集筛选态：单词页搜索框的 ✕ 变「结束筛选」。
+   按钮 onclick 始终是 clearWordsSearch，点击等价于点 ✕ 回到原状态；
+   _searchResults 被清后本函数会把它自动变回 ✕。 */
+function syncWordsSearchEndBtn(){
+  var btn = document.getElementById('wordsSearchClearBtn');
+  if(!btn) return;
+  var sim = !!(window._searchResults && window._searchResults.searchSim);
+  btn.textContent = sim ? '结束筛选' : '✕';
+  btn.classList.toggle('ws-end-filter', sim);
+  btn.title = sim ? '结束筛选：回到当前分册/全部单词的普通视图' : '清空搜索';
 }
 function clearWordsSearch(){
   document.getElementById('wordsSearchInput').value='';
@@ -7879,6 +8050,7 @@ function clearWordsSearch(){
   if(hint) hint.textContent='';
   window._searchResults = null;
   if(!window._currentGroupId && !window._currentDerivativeId) renderWords();
+  syncWordsSearchEndBtn();
 }
 // 标签搜索：点建议项后切到列表页
 // 从搜索建议点击标签 → 跳到单词页并筛选该标签
@@ -7890,6 +8062,7 @@ function searchByLabel(labelId, boxId, inputId){
 function filterWordsByLabel(labelId, el){
   const l = DB.labels.find(x=>x.id===labelId);
   if(!l){ showToast('该标签不存在'); return; }
+  if(applySearchIntersection('label', labelId)){ finishSearchIntersection('label', labelId); return; }
   // 先切到单词页，设置标志位避免被重置为「全部单词」
   window._preserveFilterOnEnter = true;
   switchPage('words', document.querySelector('.bottom-nav button[data-page="words"]'));
@@ -9379,10 +9552,35 @@ document.addEventListener('DOMContentLoaded', function() {
   }
 
   function applyWordOrder(o){
+    // 相似度保序态下排序无效，直接忽略（按钮已 disabled，这里是程序化调用的兜底）
+    if(ascBtn.disabled) return;
     localStorage.setItem('wordPageOrder', o);
     paint(o);
     renderWords();
   }
+
+  // 搜索结果态：四个排序按钮置灰并取消高亮；退出时按已保存的排序方式恢复高亮与箭头。
+  // 不改动 localStorage 里的排序偏好，退出后用户原来的排序原样回来。
+  var lockTip = '搜索结果按关键词相似度排列，暂不提供排序；结束筛选后恢复';
+  var origTitles = [ascBtn, shufBtn, lvBtn, ctBtn].map(function(b){ return b ? b.title : ''; });
+  window.syncWordOrderLock = function(locked){
+    [ascBtn, shufBtn, lvBtn, ctBtn].forEach(function(b){
+      if(!b) return;
+      b.disabled = !!locked;
+      b.classList.toggle('order-locked', !!locked);
+      if(locked){
+        b.classList.remove('active');
+        b.setAttribute('data-lock-tip', lockTip);
+        b.title = lockTip;
+      }else if(b.hasAttribute('data-lock-tip')){
+        b.removeAttribute('data-lock-tip');
+      }
+    });
+    if(!locked){
+      [ascBtn, shufBtn, lvBtn, ctBtn].forEach(function(b,i){ if(b) b.title = origTitles[i]; });
+      paint(localStorage.getItem('wordPageOrder') || 'asc');
+    }
+  };
 
   ascBtn.addEventListener('click', function(){ applyWordOrder('asc'); });
   shufBtn.addEventListener('click', function(){ applyWordOrder('shuffle'); });
