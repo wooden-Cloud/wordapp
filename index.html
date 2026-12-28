@@ -3826,8 +3826,12 @@ function parsePasteLine(raw){
     // 此时也不带 infl，避免把 bus 记成 bu 的复数变式。
     const useGuess = !!(inflGuess && inflGuess.base !== en && findWordByEn(inflGuess.base));
     const base = useGuess ? inflGuess.base : en;
-    const item = { en: base, pos: pos, cn: cn };
+    // vt./vi. 按工具原有表达：词性块统一是 v. 动词，及物/非及物记在 inflection 的勾选项里，
+    // 避免生成编辑页下拉里没有的 vi./vt. 词性块（打开编辑页会变成空白下拉）。
+    const itemPos = (pos==='vt.'||pos==='vi.') ? 'v.' : pos;
+    const item = { en: base, pos: itemPos, cn: cn };
     if(useGuess && inflGuess.infl) item.infl = inflGuess.infl;
+    if(pos==='vt.'||pos==='vi.') item.infl = Object.assign({}, item.infl||{}, pos==='vt.' ? {transitive:true} : {intransitive:true});
     if(!baseEn) baseEn = base;
     out.push(item);
   });
@@ -4471,7 +4475,7 @@ function doPasteImport(){
       groupIds: groupId ? [groupId] : [],
       en: en,
       phonetic: '',
-      poses: [{ pos: pos, meaning: meaning.join('；'), inflection: {} }],
+      poses: [{ pos: pos, meaning: meaning.join('；'), inflection: (it.infl && typeof it.infl === 'object' ? it.infl : {}) }],
       phrases: [], examples: [],
       labelIds: [],
       forgetCount: 0, rememberCount: 0,
@@ -4575,10 +4579,15 @@ function doBatchImport() {
     let en = it.en;
     let pos = it.pos || 'n.';
     let cn = it.cn;
-    const inflIn = it.infl || null;
+    let inflIn = it.infl || null;
 
     // 标准化词性
     pos = pos.trim().toLowerCase();
+    // vt./vi. 也按「v. 动词 + 及物/非及物勾选」写入，与编辑页逻辑一致
+    if(pos==='vt.'||pos==='vi.'){
+      inflIn = Object.assign({}, inflIn||{}, pos==='vt.' ? {transitive:true} : {intransitive:true});
+      pos = 'v.';
+    }
 
     // 检查是否已存在（全局同英文，跨分组共享进度）
     const exists = findWordByEn(en);
@@ -5453,13 +5462,15 @@ function restoreWordToForm(w){
     addPosBlock();
     const blocks = document.querySelectorAll('.pos-block');
     const block = blocks[blocks.length-1];
-    block.querySelector('select').value = p.pos;
-    onPosChange(block.id.replace('posblock-',''), p.pos);
+    // 历史 vi./vt. 词性块：按原有「先选 v. 动词，再勾及物/非及物」的逻辑回填
+    const formPos = (p.pos==='vt.'||p.pos==='vi.') ? 'v.' : p.pos;
+    block.querySelector('select').value = formPos;
+    onPosChange(block.id.replace('posblock-',''), formPos);
     block.querySelector('.pos-meaning').value = p.meaning;
     const infl = p.inflection||{};
-    if(p.pos==='n.'){ if(infl.plural)block.querySelector('.infl-plural').value=infl.plural; if(infl.uncountable)block.querySelector('.infl-uncountable').checked=true; }
-    else if(p.pos==='v.'){ if(infl.transitive)block.querySelector('.infl-vt').checked=true; if(infl.intransitive)block.querySelector('.infl-vi').checked=true; if(infl.past)block.querySelector('.infl-past').value=infl.past; if(infl.pastParticiple)block.querySelector('.infl-pastparticiple').value=infl.pastParticiple; if(infl.presentParticiple)block.querySelector('.infl-presentparticiple').value=infl.presentParticiple; }
-    else if(p.pos==='adj.'||p.pos==='adv.'){ if(infl.comparative)block.querySelector('.infl-comparative').value=infl.comparative; if(infl.superlative)block.querySelector('.infl-superlative').value=infl.superlative; }
+    if(formPos==='n.'){ if(infl.plural)block.querySelector('.infl-plural').value=infl.plural; if(infl.uncountable)block.querySelector('.infl-uncountable').checked=true; }
+    else if(formPos==='v.'){ if(infl.transitive||p.pos==='vt.')block.querySelector('.infl-vt').checked=true; if(infl.intransitive||p.pos==='vi.')block.querySelector('.infl-vi').checked=true; if(infl.past)block.querySelector('.infl-past').value=infl.past; if(infl.pastParticiple)block.querySelector('.infl-pastparticiple').value=infl.pastParticiple; if(infl.presentParticiple)block.querySelector('.infl-presentparticiple').value=infl.presentParticiple; }
+    else if(formPos==='adj.'||formPos==='adv.'){ if(infl.comparative)block.querySelector('.infl-comparative').value=infl.comparative; if(infl.superlative)block.querySelector('.infl-superlative').value=infl.superlative; }
   });
   refreshLabelCheckboxes();
   refreshAffixCheckboxes();
@@ -5483,13 +5494,15 @@ function restoreDraftToForm(draft){
     addPosBlock();
     const blocks = document.querySelectorAll('.pos-block');
     const block = blocks[blocks.length-1];
-    block.querySelector('select').value = p.pos;
-    onPosChange(block.id.replace('posblock-',''), p.pos);
+    // 历史 vi./vt. 词性块：按原有「先选 v. 动词，再勾及物/非及物」的逻辑回填
+    const formPos = (p.pos==='vt.'||p.pos==='vi.') ? 'v.' : p.pos;
+    block.querySelector('select').value = formPos;
+    onPosChange(block.id.replace('posblock-',''), formPos);
     block.querySelector('.pos-meaning').value = p.meaning;
     const infl = p.inflection||{};
-    if(p.pos==='n.'){ if(infl.plural)block.querySelector('.infl-plural').value=infl.plural; if(infl.uncountable)block.querySelector('.infl-uncountable').checked=true; }
-    else if(p.pos==='v.'){ if(infl.transitive)block.querySelector('.infl-vt').checked=true; if(infl.intransitive)block.querySelector('.infl-vi').checked=true; if(infl.past)block.querySelector('.infl-past').value=infl.past; if(infl.pastParticiple)block.querySelector('.infl-pastparticiple').value=infl.pastParticiple; if(infl.presentParticiple)block.querySelector('.infl-presentparticiple').value=infl.presentParticiple; }
-    else if(p.pos==='adj.'||p.pos==='adv.'){ if(infl.comparative)block.querySelector('.infl-comparative').value=infl.comparative; if(infl.superlative)block.querySelector('.infl-superlative').value=infl.superlative; }
+    if(formPos==='n.'){ if(infl.plural)block.querySelector('.infl-plural').value=infl.plural; if(infl.uncountable)block.querySelector('.infl-uncountable').checked=true; }
+    else if(formPos==='v.'){ if(infl.transitive||p.pos==='vt.')block.querySelector('.infl-vt').checked=true; if(infl.intransitive||p.pos==='vi.')block.querySelector('.infl-vi').checked=true; if(infl.past)block.querySelector('.infl-past').value=infl.past; if(infl.pastParticiple)block.querySelector('.infl-pastparticiple').value=infl.pastParticiple; if(infl.presentParticiple)block.querySelector('.infl-presentparticiple').value=infl.presentParticiple; }
+    else if(formPos==='adj.'||formPos==='adv.'){ if(infl.comparative)block.querySelector('.infl-comparative').value=infl.comparative; if(infl.superlative)block.querySelector('.infl-superlative').value=infl.superlative; }
   });
   refreshLabelCheckboxes();
   refreshAffixCheckboxes();
@@ -10701,11 +10714,11 @@ idbGetRaw().then(function(str){
       + '① 检查每个单词的英文拼写是否正确；若明显拼错，给出最多 4 个「最接近的可能正确拼写」，按接近程度从高到低排列（例：appel → ["apple","appeal","appear"]，可能是多/少字母、字母颠倒等，不要只给一个）。\n'
       + '② 为每个单词补充「最常见词性 + 对应中文释义」；拼错的词请按 fixes 里排第一的那个正确形式来补。\n'
       + '只输出 JSON 数组，不要任何解释、不要 markdown 代码块。\n'
-      + '格式：[{"en":"plant","spell":"ok","fixes":[],"poses":[{"pos":"n.","meaning":"植物；工厂"},{"pos":"v.","meaning":"种植"}]},{"en":"appel","spell":"bad","fixes":["apple","appeal","appear"],"poses":[{"pos":"n.","meaning":"苹果"}]}]\n'
+      + '格式：[{"en":"plant","spell":"ok","fixes":[],"poses":[{"pos":"n.","meaning":"植物；工厂"},{"pos":"vt.","meaning":"种植"}]},{"en":"abound","spell":"ok","fixes":[],"poses":[{"pos":"vi.","meaning":"大量存在；充满"}]},{"en":"appel","spell":"bad","fixes":["apple","appeal","appear"],"poses":[{"pos":"n.","meaning":"苹果"}]}]\n'
       + '规则：\n'
       + '1. spell 只能是 "ok" 或 "bad"。只有明显拼写错误、英文中不存在该词时才标 bad；正确但生僻的词、专有名词、缩写、复数/时态等屈折形式、美式/英式拼写差异一律标 ok，不要轻易判错。拿不准就标 ok。\n'
       + '2. bad 时 fixes 是 1~4 个正确拼写组成的数组（只写英文单词本身，小写，不加词性/音标/解释），按最接近的排前面，不要重复、不要包含原词；ok 时 fixes 为空数组。\n'
-      + '3. pos 只能是 n. v. vt. vi. adj. adv. prep. conj. pron. num. int. art. abbr. 之一；每个单词只给 1~3 个最常用词性，不要生僻词性。\n'
+      + '3. pos 只能是 n. v. vt. vi. adj. adv. prep. conj. pron. num. int. art. abbr. 之一；每个单词只给 1~3 个最常用词性，不要生僻词性。'+'动词尽量细分及物/非及物：能明确判断时优先标 vt.（及物）或 vi.（非及物），不要笼统写 v.；同一个词既及物又非及物时可分别给 vt. 和 vi. 两段并各写各自释义；确实无法判断、或两种用法都常见且不便拆分时才用 v.。'+'\n'
       + '4. meaning 是该词性下的中文释义。同一词性若有多个义项，用「；」分隔，且这些义项必须语义明显不同：严禁同义反复、严禁近义词堆叠（例如不要写「美丽；漂亮」「中止；停止」「高兴；快乐」），同一词性内的释义要求尽量都不同，只保留区分度高的义项。\n'
       + '5. 每条释义简短，不要解释性长句、不要例句、不要英文、不要词性前缀；不要在释义里写「/」。\n'
       + '6. en 原样回填我给的英文单词，不要改写、不要加音标、不要加复数或时态还原；正确拼写只写在 fixes 里。\n'
@@ -10772,11 +10785,11 @@ idbGetRaw().then(function(str){
     if(!en) return Promise.resolve({en:'', spell:'bad', fixes:[], poses:[]});
     var prompt = '你是英语词典助手。请检测这个英文单词的拼写，并补充它的常见词性与中文释义。\n'
       + '只输出一个只含 1 个元素的 JSON 数组，不要任何解释、不要 markdown 代码块。\n'
-      + '格式：[{"en":"apple","spell":"ok","fixes":[],"poses":[{"pos":"n.","meaning":"苹果"}]}]\n'
+      + '格式：[{"en":"eat","spell":"ok","fixes":[],"poses":[{"pos":"vt.","meaning":"吃"}]}]\n'
       + '规则：\n'
       + '1. spell 只能是 "ok" 或 "bad"。只有明显拼写错误、英文中不存在该词时才标 bad；正确但生僻的词、专有名词、缩写、复数/时态等屈折形式、美式/英式拼写差异一律标 ok，拿不准就标 ok。\n'
       + '2. bad 时 fixes 给 1~4 个最接近的可能正确拼写（小写纯英文，按接近程度排序，不含原词）；ok 时 fixes 为空数组。\n'
-      + '3. ok 时 poses 按这个词本身给 1~3 个最常见词性 + 中文释义；bad 时 poses 按 fixes 排第一的形式给。pos 只能是 n. v. vt. vi. adj. adv. prep. conj. pron. num. int. art. abbr. 之一。\n'
+      + '3. ok 时 poses 按这个词本身给 1~3 个最常见词性 + 中文释义；bad 时 poses 按 fixes 排第一的形式给。pos 只能是 n. v. vt. vi. adj. adv. prep. conj. pron. num. int. art. abbr. 之一。'+'动词尽量细分及物/非及物：能明确判断时优先标 vt.（及物）或 vi.（非及物），不要笼统写 v.；同一个词既及物又非及物时可分别给 vt. 和 vi. 两段并各写各自释义；确实无法判断、或两种用法都常见且不便拆分时才用 v.。'+'\n'
       + '4. meaning 为简短中文释义，同一词性多个义项用「；」分隔且语义明显不同，严禁同义反复/近义词堆叠；不要例句、不要英文、不要词性前缀、不要写「/」。\n'
       + '5. en 原样回填我给的词，不要改写。\n'
       + '单词：' + en;
@@ -10793,9 +10806,9 @@ idbGetRaw().then(function(str){
     if(!words.length) return Promise.resolve([]);
     var prompt = '你是英语词典助手。下面给你一组英文单词，请为每个单词补充「最常见词性 + 对应中文释义」。\n'
       + '只输出 JSON 数组，不要任何解释、不要 markdown 代码块。\n'
-      + '格式：[{"en":"plant","poses":[{"pos":"n.","meaning":"植物；工厂"},{"pos":"v.","meaning":"种植"}]}]\n'
+      + '格式：[{"en":"plant","poses":[{"pos":"n.","meaning":"植物；工厂"},{"pos":"vt.","meaning":"种植"}]}]\n'
       + '规则：\n'
-      + '1. pos 只能是 n. v. vt. vi. adj. adv. prep. conj. pron. num. int. art. abbr. 之一；每个单词只给 1~3 个最常用词性，不要生僻词性。\n'
+      + '1. pos 只能是 n. v. vt. vi. adj. adv. prep. conj. pron. num. int. art. abbr. 之一；每个单词只给 1~3 个最常用词性，不要生僻词性。'+'动词尽量细分及物/非及物：能明确判断时优先标 vt.（及物）或 vi.（非及物），不要笼统写 v.；同一个词既及物又非及物时可分别给 vt. 和 vi. 两段并各写各自释义；确实无法判断、或两种用法都常见且不便拆分时才用 v.。'+'\n'
       + '2. meaning 是该词性下的中文释义。同一词性若有多个义项，用「；」分隔，且这些义项必须语义明显不同：严禁同义反复、严禁近义词堆叠（例如不要写「美丽；漂亮」「中止；停止」「高兴；快乐」），同一词性内的释义要求尽量都不同，只保留区分度高的义项。\n'
       + '3. 每条释义简短，不要解释性长句、不要例句、不要英文、不要词性前缀；不要在释义里写「/」。\n'
       + '4. en 原样回填我给的英文单词，不要改写、不要加音标、不要加复数或时态还原。\n'
