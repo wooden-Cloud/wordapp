@@ -3346,19 +3346,19 @@ function mergeInflection(dest, src){
   });
   return changed;
 }
-// 显示用词性标签：v. 动词块按及物/非及物勾选标成「vt. 及物」「vi. 非及物」，
-// 两框都勾的老数据标成「vt./vi.」，普通动词仍是 v.；只影响显示，不改动词库数据。
+// 显示用词性标签：v. 动词块按及物/非及物勾选标成 vt. / vi.，
+// 两框都勾的老数据标成 vt./vi.，普通动词仍是 v.；只影响显示，不改动词库数据。
 function displayPosLabel(p){
   var pos = String((p && p.pos) || '').trim();
   var infl = (p && (p.inflection || p.infl)) || {};
-  if(pos === 'vt.') return 'vt. 及物';
-  if(pos === 'vi.') return 'vi. 非及物';
+  if(pos === 'vt.') return 'vt.';
+  if(pos === 'vi.') return 'vi.';
   if(pos !== 'v.') return pos;
   var t = !!(infl.transitive === true || (Array.isArray(infl.transitive) && infl.transitive.length));
   var i = !!(infl.intransitive === true || (Array.isArray(infl.intransitive) && infl.intransitive.length));
   if(t && i) return 'vt./vi.';
-  if(t) return 'vt. 及物';
-  if(i) return 'vi. 非及物';
+  if(t) return 'vt.';
+  if(i) return 'vi.';
   return 'v.';
 }
 // 词性归一：统一补末尾点，便于比较 vt / vt. / n / n.
@@ -7546,7 +7546,7 @@ function renderWordDetail(w){
   const inflLines = (w.poses||[]).map(p=>{
     const infl = p.inflection||{};
     if(p.pos==='v.'){
-      const vtvi=[infl.transitive&&'vt. 及物',infl.intransitive&&'vi. 非及物'].filter(Boolean).join(' / ');
+      const vtvi=[infl.transitive&&'vt.',infl.intransitive&&'vi.'].filter(Boolean).join(' / ');
       const parts=[vtvi&&`词性：${vtvi}`, infl.past&&`过去式：${infl.past}`, infl.pastParticiple&&`过去分词：${infl.pastParticiple}`,
         infl.presentParticiple&&`现在分词：${infl.presentParticiple}`, infl.thirdPerson&&`第三人称单数：${infl.thirdPerson}`].filter(Boolean);
       return parts.length?`<div class="word-detail-infl">${parts.map(x=>'<div class="word-detail-infl-line">'+escapeHtml(x)+'</div>').join('')}</div>`:'';
@@ -10536,7 +10536,7 @@ idbGetRaw().then(function(str){
     var list=picks.map(function(it,i){ return (i+1)+'. ['+(it.pos||'词性未知')+'] '+it.cn; }).join('\n');
     var prompt='你是英语词典助手。单词「'+(w.en||'')+'」有下面几个中文义项（由释义按分号拆开），请为【每一个】义项各写 1 条简单、自然、能明显体现该义项的英文例句，并给出该例句的中文整句翻译。\n'
       +'规则：例句必须是完整英文句子、长度适中；tr 必须是对整句的中文翻译，不是单词释义；不要解释、不要编号、不要重复；每条例句只对应它自己的义项，不要混用别的义项。\n'
-      +'及物性句式硬规则：标签为 [vt. 及物] 的义项，例句中该动词后必须直接跟宾语（及物用法）；标签为 [vi. 非及物] 的义项，该动词后不得直接接宾语（用副词或介词短语表达，如 at eight / for me），否则算错；标签为 [vt./vi.] 或 [v.] 的不作强制。\n'
+      +'句式规则：标签为 [vt.] 的义项，例句中该动词后必须直接跟宾语；标签为 [vi.] 的义项，该动词后不得直接接宾语（用副词或介词短语表达，如 at eight / for me），否则算错；标签为 [vt./vi.] 或 [v.] 的不作强制。\n'
       +'写入格式：英文例句结尾标点后【直接紧接】中文翻译，中间不要空格、换行、破折号、冒号等任何分隔符（例：I am fond of music.我喜欢音乐。）；en 字段只放纯英文句子，tr 字段只放中文翻译，不要在 en 里重复写中文。\n'
       +'只输出 JSON：{"items":[{"cn":"原样回填对应中文义项","en":"English example sentence.","tr":"中文整句翻译。"}]}，items 数量与顺序必须和输入一致，不要 markdown 代码块。\n'
       +'单词：'+(w.en||'')+'\n中文义项：\n'+list;
