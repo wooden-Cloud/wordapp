@@ -3346,6 +3346,21 @@ function mergeInflection(dest, src){
   });
   return changed;
 }
+// 显示用词性标签：v. 动词块按及物/非及物勾选标成「vt. 及物」「vi. 非及物」，
+// 两框都勾的老数据标成「vt./vi.」，普通动词仍是 v.；只影响显示，不改动词库数据。
+function displayPosLabel(p){
+  var pos = String((p && p.pos) || '').trim();
+  var infl = (p && (p.inflection || p.infl)) || {};
+  if(pos === 'vt.') return 'vt. 及物';
+  if(pos === 'vi.') return 'vi. 非及物';
+  if(pos !== 'v.') return pos;
+  var t = !!(infl.transitive === true || (Array.isArray(infl.transitive) && infl.transitive.length));
+  var i = !!(infl.intransitive === true || (Array.isArray(infl.intransitive) && infl.intransitive.length));
+  if(t && i) return 'vt./vi.';
+  if(t) return 'vt. 及物';
+  if(i) return 'vi. 非及物';
+  return 'v.';
+}
 // 词性归一：统一补末尾点，便于比较 vt / vt. / n / n.
 function normPos(p){ return String(p||'n.').trim().toLowerCase().replace(/\.$/,'') + '.'; }
 // 中文释义归一：去空格、统一中英文分号，用于去重比较
@@ -3624,7 +3639,7 @@ function renderPhrases(){
       + '<div class="word-body">'
       +   '<div class="word-phrase phrase-clickable">📌 '+(posLabel?'<b class="pos">'+esc(posLabel)+'</b> ':'')+esc(p.text||'')+'</div>'
       +   '<div class="phrase-from">所属单词 <b>'+esc(w.en||'')+'</b>'+(w.phonetic?' <span class="word-phonetic">'+esc(w.phonetic)+'</span>':'')+'</div>'
-      +   ((w.poses||[]).length ? '<div class="word-meaning"><span class="pos">'+esc(w.poses[0].pos||'')+'</span> '+esc(w.poses[0].meaning||'')+'</div>' : '')
+      +   ((w.poses||[]).length ? '<div class="word-meaning"><span class="pos">'+esc(displayPosLabel(w.poses[0]))+'</span> '+esc(w.poses[0].meaning||'')+'</div>' : '')
       +   '<div class="word-extra-tags"><span class="tag tag-sm">'+meta.icon+' '+meta.name+'</span></div>'
       + '</div></div>';
   }).join('');
@@ -4406,7 +4421,7 @@ function renderPastePreview(){
   if(ok.length > 0){
     html += `<div style="margin-bottom:8px;"><b class="pp-ok">✅ 可导入 ${ok.length} 个</b></div>`;
     html += ok.slice(0, 20).map(it =>
-      `<div class="pp-line"><b>${it.en}</b> <span style="color:var(--primary);">${it.pos}</span> ${it.cn}</div>`
+      `<div class="pp-line"><b>${it.en}</b> <span style="color:var(--primary);">${displayPosLabel(it)}</span> ${it.cn}</div>`
     ).join('');
     if(ok.length > BATCH_MAX) html += `<div class="pp-line" style="color:var(--warning);">…共 ${ok.length} 个，仅前 ${BATCH_MAX} 个会被导入</div>`;
   }
@@ -5259,7 +5274,7 @@ function renderHistory(){
     const head = '<div class="history-day-group">'+escapeHtml(g.label)+' 进入 · '+g.items.length+' 个</div>';
     const cards = g.items.map(it=>{
       const w = it.w;
-      const cn = (w.poses||[]).slice(0,2).map(p=>'<span class="pos">'+escapeHtml(p.pos)+'</span> '+escapeHtml(p.meaning||'')).join('　');
+      const cn = (w.poses||[]).slice(0,2).map(p=>'<span class="pos">'+escapeHtml(displayPosLabel(p))+'</span> '+escapeHtml(p.meaning||'')).join('　');
       const timesTxt = it.times.length>1
         ? '<span class="hi-cnt">背过 '+it.times.length+' 次</span>'
         : '';
@@ -5400,7 +5415,7 @@ function renderTimeHistory(){
     var head='<div class="history-day-group">'+escapeHtml(g.label)+' 加入 · '+g.items.length+' 个</div>';
     return head + g.items.map(function(it){
       var w=it.w;
-      var cn=(w.poses||[]).slice(0,2).map(function(p){ return '<span class="pos">'+escapeHtml(p.pos)+'</span> '+escapeHtml(p.meaning||''); }).join('　');
+      var cn=(w.poses||[]).slice(0,2).map(function(p){ return '<span class="pos">'+escapeHtml(displayPosLabel(p))+'</span> '+escapeHtml(p.meaning||''); }).join('　');
       var outBtn='<button class="hi-out" onclick="event.stopPropagation();removeFromTimeHistory(\''+escapeHtmlAttr(w.id)+'\')">移出</button>';
       var btns='<span class="hi-btns">'+outBtn+'</span>';
       return '<div class="history-item" data-id="'+escapeHtmlAttr(w.id)+'" data-lv="'+getWordLevel(w)+'" onclick="histItemClick(event,\''+w.id+'\')">'
@@ -7124,7 +7139,7 @@ function renderWordList(){
       const a = DB.affixes.find(a=>a.id===aid);
       return a?`<span class="tag tag-sm" style="background:#ffe8f6;border-color:#ffb3e0;">${escapeHtml(a.name)}</span>`:'';
     }).join('');
-    const posHtml = (w.poses||[]).map(p=>`<div class="word-meaning"><span class="pos">${escapeHtml(p.pos)}</span> ${escapeHtml(p.meaning||'')}</div>`).join('');
+    const posHtml = (w.poses||[]).map(p=>`<div class="word-meaning"><span class="pos">${escapeHtml(displayPosLabel(p))}</span> ${escapeHtml(p.meaning||'')}</div>`).join('');
     const phraseHtml = normalizePhrases(w.phrases).map(ph=>`<div class="word-phrase">📌 ${phrasePosLabel(ph)?`<b class="pos">${escapeHtml(phrasePosLabel(ph))}</b> `:''}${escapeHtml(ph.text)}</div>`).join('');
     const exampleHtml = (w.examples||[]).map(ex=>`<div class="word-example">💬 ${escapeHtml(ex)}</div>`).join('');
     return `<div class="word-card ${selected?'sel':''}" data-id="${w.id}" data-lv="${getWordLevel(w)}">
@@ -7559,8 +7574,8 @@ function renderWordDetail(w){
     ${(w.poses||[]).map(p=>{
       let t=''; const infl=p.inflection||{};
       let inflHtml='';
-      if(p.pos==='v.'){const a=[infl.transitive&&'vt. 及物',infl.intransitive&&'vi. 非及物'].filter(Boolean).join(' / '); if(a)t='（'+a+'）';
-        const parts=[a&&`词性：${a}`, infl.past&&`过去式：${infl.past}`, infl.pastParticiple&&`过去分词：${infl.pastParticiple}`,
+      if(p.pos==='v.'){
+        const parts=[infl.past&&`过去式：${infl.past}`, infl.pastParticiple&&`过去分词：${infl.pastParticiple}`,
           infl.presentParticiple&&`现在分词：${infl.presentParticiple}`, infl.thirdPerson&&`第三人称单数：${infl.thirdPerson}`].filter(Boolean);
         if(parts.length) inflHtml=`<div class="word-detail-infl">${parts.map(x=>'<div class="word-detail-infl-line">'+escapeHtml(x)+'</div>').join('')}</div>`;
       } else if(p.pos==='n.'){
@@ -7570,7 +7585,7 @@ function renderWordDetail(w){
         const parts=[infl.comparative&&`比较级：${infl.comparative}`, infl.superlative&&`最高级：${infl.superlative}`].filter(Boolean);
         if(parts.length) inflHtml=`<div class="word-detail-infl">${parts.map(x=>'<div class="word-detail-infl-line">'+escapeHtml(x)+'</div>').join('')}</div>`;
       }
-      return `<div class="word-detail-pos wd-pos-row"><span class="pos">${escapeHtml(p.pos)}</span>${t}
+      return `<div class="word-detail-pos wd-pos-row"><span class="pos">${escapeHtml(displayPosLabel(p))}</span>${t}
         <span class="wd-pos-text">${escapeHtml(p.meaning||'')}</span>
         <button class="wd-pos-speak" data-word-en="${escapeHtmlAttr(w.en)}" title="朗读单词">🔊</button>
       </div>${inflHtml}`;
@@ -8942,11 +8957,11 @@ function renderStudyCard() {
   let frontHtml = '', answerHtml = '';
   if(studyMode==='cn2en'){
     // 看中文想英文
-    frontHtml = `<div class="study-meaning-cn">${(w.poses||[]).map(p=>`<div><span class="pos">${p.pos}</span> ${escapeHtml(p.meaning)}</div>`).join('')}</div>
+    frontHtml = `<div class="study-meaning-cn">${(w.poses||[]).map(p=>`<div><span class="pos">${escapeHtml(displayPosLabel(p))}</span> ${escapeHtml(p.meaning)}</div>`).join('')}</div>
       ${w.phonetic?`<div style="margin-top:8px;color:var(--gray);font-size:14px;">点击查看英文</div>`:''}`;
     answerHtml = `<div style="font-size:24px;font-weight:700;display:flex;align-items:center;gap:8px;">${escapeHtml(w.en)}<button class="study-speak-btn" onclick="event.stopPropagation();speakWordEn('${escapeHtmlAttr(w.en)}',this)" title="朗读">🔊</button></div>
       ${w.phonetic?`<div style="color:var(--gray);font-size:16px;margin-top:4px;">${escapeHtml(w.phonetic)}</div>`:''}
-      ${(w.poses||[]).map(p=>{const infl=p.inflection||{};let t='';if(p.pos==='n.')t=infl.plural?`复数: ${infl.plural}`:(infl.uncountable?'(不可数)':'');else if(p.pos==='v.'){const vtvi=[infl.transitive&&'vt. 及物',infl.intransitive&&'vi. 不及物'].filter(Boolean).join(' / ');t=[vtvi, infl.past&&`过去式:${infl.past}`,infl.pastParticiple&&`过去分词:${infl.pastParticiple}`].filter(Boolean).join(' | ');}else if(p.pos==='adj.'||p.pos==='adv.')t=[infl.comparative&&`比较级:${infl.comparative}`,infl.superlative&&`最高级:${infl.superlative}`].filter(Boolean).join(' | ');return t?`<div style="font-size:13px;color:var(--gray);margin-top:4px;">${t}</div>`:'';}).join('')}
+      ${(w.poses||[]).map(p=>{const infl=p.inflection||{};let t='';if(p.pos==='n.')t=infl.plural?`复数: ${infl.plural}`:(infl.uncountable?'(不可数)':'');else if(p.pos==='v.'){t=[infl.past&&`过去式:${infl.past}`,infl.pastParticiple&&`过去分词:${infl.pastParticiple}`].filter(Boolean).join(' | ');}else if(p.pos==='adj.'||p.pos==='adv.')t=[infl.comparative&&`比较级:${infl.comparative}`,infl.superlative&&`最高级:${infl.superlative}`].filter(Boolean).join(' | ');return t?`<div style="font-size:13px;color:var(--gray);margin-top:4px;">${t}</div>`:'';}).join('')}
       ${normalizePhrases(w.phrases).map(ph=>`<div style="font-size:13px;color:#666;margin-top:6px;">📌 ${phrasePosLabel(ph)?`<b class="pos">${escapeHtml(phrasePosLabel(ph))}</b> `:''}${escapeHtml(ph.text)}</div>`).join('')}
       ${(w.examples||[]).map(ex=>`<div style="font-size:13px;color:#666;margin-top:4px;font-style:italic;">💬 ${escapeHtml(ex)}</div>`).join('')}`;
   } else {
@@ -8954,7 +8969,7 @@ function renderStudyCard() {
     frontHtml = `<div class="study-word" style="display:flex;align-items:center;gap:8px;">${escapeHtml(w.en)}<button class="study-speak-btn" onclick="event.stopPropagation();speakWordEn('${escapeHtmlAttr(w.en)}',this)" title="朗读">🔊</button></div>
       ${w.phonetic?`<div class="study-phonetic">${escapeHtml(w.phonetic)}</div>`:''}
       <div style="margin-top:8px;color:var(--gray);font-size:14px;">点击查看释义</div>`;
-    answerHtml = (w.poses||[]).map(p=>{let infl=p.inflection||{};let t='';if(p.pos==='n.')t=infl.plural?`<span class="inflection">(复数: ${infl.plural})</span>`:(infl.uncountable?'<span class="inflection">(不可数)</span>':'');else if(p.pos==='v.'){const vtvi=[infl.transitive&&'vt. 及物',infl.intransitive&&'vi. 不及物'].filter(Boolean).join(' / ');t=[vtvi&&`(${vtvi})`,infl.past&&`(过去式:${infl.past})`,infl.pastParticiple&&`(过去分词:${infl.pastParticiple})`].filter(Boolean).join('');}else if(p.pos==='adj.'||p.pos==='adv.')t=[infl.comparative&&`(比较级:${infl.comparative})`,infl.superlative&&`(最高级:${infl.superlative})`].filter(Boolean).join('');return `<div class="study-answer-item"><span class="pos">${p.pos}</span> ${escapeHtml(p.meaning)} ${t}</div>`;}).join('') +
+    answerHtml = (w.poses||[]).map(p=>{let infl=p.inflection||{};let t='';if(p.pos==='n.')t=infl.plural?`<span class="inflection">(复数: ${infl.plural})</span>`:(infl.uncountable?'<span class="inflection">(不可数)</span>':'');else if(p.pos==='v.'){t=[infl.past&&`(过去式:${infl.past})`,infl.pastParticiple&&`(过去分词:${infl.pastParticiple})`].filter(Boolean).join('');}else if(p.pos==='adj.'||p.pos==='adv.')t=[infl.comparative&&`(比较级:${infl.comparative})`,infl.superlative&&`(最高级:${infl.superlative})`].filter(Boolean).join('');return `<div class="study-answer-item"><span class="pos">${escapeHtml(displayPosLabel(p))}</span> ${escapeHtml(p.meaning)} ${t}</div>`;}).join('') +
       normalizePhrases(w.phrases).map(ph=>`<div class="study-answer-item" style="font-size:13px;color:#666;">📌 ${phrasePosLabel(ph)?`<b class="pos">${escapeHtml(phrasePosLabel(ph))}</b> `:''}${escapeHtml(ph.text)}</div>`).join('') +
       (w.examples||[]).map(ex=>`<div class="study-answer-item" style="font-size:13px;color:#666;font-style:italic;">💬 ${escapeHtml(ex)}</div>`).join('');
   }
@@ -9675,7 +9690,7 @@ document.addEventListener('DOMContentLoaded', function() {
     if(!poses.length){ cnEl.textContent='暂无释义'; return; }
     poses.forEach(function(p){
       var row=document.createElement('div'); row.className='swp-cn-row';
-      var pos=document.createElement('span'); pos.className='swp-cn-pos'; pos.textContent=String((p&&p.pos)||'');
+      var pos=document.createElement('span'); pos.className='swp-cn-pos'; pos.textContent=displayPosLabel(p);
       var txt=document.createElement('span'); txt.className='swp-cn-text'; txt.textContent=String((p&&p.meaning)||'');
       row.appendChild(pos); row.appendChild(txt); cnEl.appendChild(row);
     });
@@ -10470,7 +10485,7 @@ idbGetRaw().then(function(str){
         var t=String(cn||'').trim();
         if(!t || seen[t]) return;
         seen[t]=true;
-        out.push({cn:t, pos:String((p&&p.pos)||'').trim()});
+        out.push({cn:t, pos:displayPosLabel(p)});
       });
     });
     return out;
@@ -10521,10 +10536,13 @@ idbGetRaw().then(function(str){
     var list=picks.map(function(it,i){ return (i+1)+'. ['+(it.pos||'词性未知')+'] '+it.cn; }).join('\n');
     var prompt='你是英语词典助手。单词「'+(w.en||'')+'」有下面几个中文义项（由释义按分号拆开），请为【每一个】义项各写 1 条简单、自然、能明显体现该义项的英文例句，并给出该例句的中文整句翻译。\n'
       +'规则：例句必须是完整英文句子、长度适中；tr 必须是对整句的中文翻译，不是单词释义；不要解释、不要编号、不要重复；每条例句只对应它自己的义项，不要混用别的义项。\n'
+      +'及物性句式硬规则：标签为 [vt. 及物] 的义项，例句中该动词后必须直接跟宾语（及物用法）；标签为 [vi. 非及物] 的义项，该动词后不得直接接宾语（用副词或介词短语表达，如 at eight / for me），否则算错；标签为 [vt./vi.] 或 [v.] 的不作强制。\n'
       +'写入格式：英文例句结尾标点后【直接紧接】中文翻译，中间不要空格、换行、破折号、冒号等任何分隔符（例：I am fond of music.我喜欢音乐。）；en 字段只放纯英文句子，tr 字段只放中文翻译，不要在 en 里重复写中文。\n'
       +'只输出 JSON：{"items":[{"cn":"原样回填对应中文义项","en":"English example sentence.","tr":"中文整句翻译。"}]}，items 数量与顺序必须和输入一致，不要 markdown 代码块。\n'
       +'单词：'+(w.en||'')+'\n中文义项：\n'+list;
-    callAI([{role:'user',content:prompt}], {max_tokens:512, temperature:0.3}).then(function(txt){
+    // 每个义项约需一句英文+中文整句翻译+JSON 结构，按选中数放宽，避免多选时输出被截断
+    var exmMaxTokens = Math.min(2048, Math.max(512, picks.length * 160));
+    callAI([{role:'user',content:prompt}], {max_tokens:exmMaxTokens, temperature:0.3}).then(function(txt){
       var d=extractJSON(txt);
       var arr=(d && d.items && Object.prototype.toString.call(d.items)==='[object Array]') ? d.items : [];
       var add=[], seen={}, allow={};
