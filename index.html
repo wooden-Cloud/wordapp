@@ -3244,6 +3244,14 @@ function addWordToGroups(w, groupIds){
   return w;
 }
 
+// 动词词性块的及物性标签：'vt' 仅及物 / 'vi' 仅非及物 / 'both' 两框都勾 / '' 普通动词
+// 仅用于判断「本次该并入哪个动词块」，不改动数据本身
+function verbVoiceOf(infl){
+  const t = !!(infl && (infl.transitive === true || (Array.isArray(infl.transitive) && infl.transitive.length)));
+  const i = !!(infl && (infl.intransitive === true || (Array.isArray(infl.intransitive) && infl.intransitive.length)));
+  return t && i ? 'both' : (t ? 'vt' : (i ? 'vi' : ''));
+}
+
 // 将一行解析结果合并进已有单词（同英文 + 同词性 → 释义合并；不同词性 → 新增词性块）
 // 变式（复数/过去式/比较级等）按字段归并，支持多值累加（如同一词既有可数又有不可数）
 // 返回 true 表示发生了有意义的合并（新释义/新词性/新变式），false 表示全是重复
@@ -3256,8 +3264,14 @@ function mergePasteIntoWord(w, it){
   const poses = Array.isArray(w.poses) ? w.poses : (w.poses = []);
   let addedAny = false;
 
-  // 找同词性块
-  let block = poses.find(p => normPos(p && p.pos) === pos);
+  // 找同词性块。动词且本次明确标了及物/非及物时，按及物性选专属块：
+  // vt. 段只并入「仅及物」的 v. 块，vi. 段只并入「仅非及物」的 v. 块；找不到各自新建，
+  // 于是「既及物又非及物」的词会开两个 v. 词性块、各写各的释义，而不是挤进同一块。
+  // 普通 v. 段（未标及物性）与 both 段仍按原逻辑并入第一个同词性块，旧数据不受影响。
+  const voice = pos === 'v.' ? verbVoiceOf(newInfl) : '';
+  let block = (voice === 'vt' || voice === 'vi')
+    ? poses.find(p => normPos(p && p.pos) === pos && verbVoiceOf(p && p.inflection) === voice)
+    : poses.find(p => normPos(p && p.pos) === pos);
   if(!block){
     block = { pos: pos, meaning: '', inflection: {} };
     poses.push(block);
