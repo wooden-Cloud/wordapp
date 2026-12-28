@@ -146,6 +146,20 @@ padding:0 5px; border-radius:7px; line-height:1.5;
 .suggest-item .si-tag {
   font-size:11px; background:#e8ecff; color:var(--primary); padding:1px 7px; border-radius:8px; flex-shrink:0;
 }
+
+/* ===== 英文多关键词搜索：同一相似度级别的词排一行，用 / 隔开 ===== */
+.si-multi-row{ display:flex; align-items:center; padding:7px 14px; border-bottom:1px solid #f4f5fa; }
+.si-multi-row:last-child{ border-bottom:none; }
+.si-multi-words{
+  display:flex; align-items:center; gap:6px; flex-wrap:nowrap; min-width:0; width:100%;
+  overflow-x:auto; -webkit-overflow-scrolling:touch; overscroll-behavior-x:contain;
+  scrollbar-width:none; white-space:nowrap;
+}
+.si-multi-words::-webkit-scrollbar{ display:none; }
+.si-multi-word{ flex:0 0 auto; font-size:15px; font-weight:600; color:var(--dark); cursor:pointer; }
+.si-multi-word:active{ opacity:.6; }
+.si-multi-sep{ flex:0 0 auto; font-size:13px; color:var(--gray); }
+body.theme-dark .si-multi-row{ border-bottom-color:#4a5260; }
 .suggest-empty { padding:16px; text-align:center; color:var(--gray); font-size:13px; }
 .search-type-tabs { display:flex; gap:4px; margin-top:8px; flex-wrap:wrap; }
 .search-tab {
@@ -856,6 +870,36 @@ body.theme-dark .isl-hit{ background:#665d1e; color:#ffeaa7; }
 .dg-arrow { font-size:22px; color:var(--primary); line-height:1; flex:0 0 auto; }
 .derivative-group-card h4 { font-size:15px; margin-bottom:4px; }
 .derivative-group-card .dg-count { font-size:12px; color:var(--gray); }
+
+
+/* ===== 首页派生词：网格布局（4 列 × 25 行，只显示组名）===== */
+#derivGridBtn{
+  padding:4px 10px; border:1px solid var(--border); border-radius:8px;
+  background:#fff; color:var(--dark); font-size:13px; cursor:pointer;
+  line-height:1.4; vertical-align:middle;
+}
+#derivGridBtn.active{ background:var(--primary); color:#fff; border-color:var(--primary); }
+body.theme-dark #derivGridBtn{ background:#2d3436; color:#dfe6e9; border-color:#636e72; }
+body.theme-dark #derivGridBtn.active{ background:var(--primary); color:#fff; border-color:var(--primary); }
+#derivativeList.deriv-grid{
+  display:grid; grid-template-columns:repeat(4,minmax(0,1fr));
+  gap:6px; align-content:start;
+  max-height:none; overflow:visible;   /* 4 列 × 25 行 = 一页 100 组，随首页整体滚动 */
+}
+#derivativeList.deriv-grid > .empty-state,
+#derivativeList.deriv-grid > .isl-none{ grid-column:1/-1; }
+.dg-cell{
+  height:30px; box-sizing:border-box; padding:3px; margin:0;
+  display:flex; align-items:center; justify-content:center;
+  background:#fff; border:1px solid var(--border); border-radius:8px;
+  overflow:hidden; cursor:pointer;
+}
+.dg-cell:active{ opacity:.6; }
+.dg-cell-name{
+  width:100%; text-align:center; font-size:12px; font-weight:600;
+  color:var(--dark); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+}
+body.theme-dark .dg-cell{ background:#353b48; }
 
 /* 选择列表 */
 .select-list { max-height:400px; overflow-y:auto; }
@@ -1598,6 +1642,7 @@ body.theme-dark .phrase-lookup-close{ color:#b2bec3; }
             <div class="section-head" onclick="toggleSection('secDerivative')">
         <span class="section-title">🌿 派生词</span>
         <span class="section-actions" onclick="event.stopPropagation()">
+          <button id="derivGridBtn" onclick="toggleDerivGrid()" title="网格布局：4 列，只显示名称">▦</button>
           <button class="btn btn-outline btn-sm" onclick="openModal('modalAddDerivative')">+ 新建派生词组</button>
         </span>
         <span class="section-arrow" id="arrow-secDerivative">▾</span>
@@ -5666,6 +5711,7 @@ function renderDerivatives() {
   const total = DB.derivatives.length;
   if(total===0){ container.innerHTML='<div class="empty-state">暂无派生词组</div>'; islFinish('derivativeList','derivativeCount',0,0,'暂无派生词组'); return; }
   const kw = homeListKw('derivativeSearchInput2');
+  if(derivGridOn){ renderDerivGrid(container, kw, total); return; }
   let shown = 0;
   const html = DB.derivatives.map(dg=>{
     const words = dg.wordIds.map(id=>DB.words.find(w=>w.id===id)).filter(Boolean);
@@ -5695,6 +5741,51 @@ function renderDerivatives() {
   container.innerHTML = html;
   islFinish('derivativeList','derivativeCount',total,shown,'暂无派生词组');
 }
+
+
+
+/* ===== 首页派生词：网格布局（4 列，只显示组名）===== */
+var derivGridOn = false;
+function syncDerivGridBtn(){
+  var b=document.getElementById('derivGridBtn');
+  if(b) b.classList.toggle('active', derivGridOn);
+  var box=document.getElementById('derivativeList');
+  if(box) box.classList.toggle('deriv-grid', derivGridOn);
+}
+function toggleDerivGrid(){
+  derivGridOn = !derivGridOn;
+  try{ localStorage.setItem('wordtool_derivGrid', derivGridOn?'1':'0'); }catch(e){}
+  syncDerivGridBtn();
+  renderDerivatives();
+}
+function renderDerivGrid(container, kw, total){
+  var shown=0, parts=[];
+  (DB.derivatives||[]).forEach(function(dg){
+    var words=(dg.wordIds||[]).map(function(id){
+      return DB.words.find(function(w){ return w.id===id; });
+    }).filter(Boolean);
+    var hit = !kw || String(dg.name).toLowerCase().indexOf(kw)>=0;
+    if(!hit && kw){
+      hit = words.some(function(w){
+        return String(w.en||'').toLowerCase().indexOf(kw)>=0
+            || String(w.cn||'').toLowerCase().indexOf(kw)>=0
+            || String(w.zh||'').toLowerCase().indexOf(kw)>=0;
+      });
+    }
+    if(!hit) return;
+    shown++;
+    parts.push('<div class="dg-cell" onclick="viewDerivative(\''+escapeHtmlAttr(dg.id)+'\')">'
+      + '<span class="dg-cell-name">'+islMark(dg.name,kw)+'</span></div>');
+  });
+  container.innerHTML = parts.join('');
+  islFinish('derivativeList','derivativeCount',total,shown,'暂无派生词组');
+}
+/* 启动恢复开关状态 */
+(function(){
+  var on=false; try{ on=localStorage.getItem('wordtool_derivGrid')==='1'; }catch(e){}
+  derivGridOn=on; syncDerivGridBtn();
+  if(on){ try{ renderDerivatives(); }catch(e){} }
+})();
 
 const RANKING_LIMIT = 50;
 let rankingMode = 'cn2en';
@@ -6875,7 +6966,9 @@ function renderWords() {
   const order = (localStorage.getItem('wordPageOrder')||'asc');
   // 「内容排序」自动只显示有内容的单词（短语/例句/备注至少有一项）
   // 「按内容排序↓」是唯一的内容排序态，点一次即生效，没有升序（↑）这一档
-  if(order === 'contentDesc'){
+  if(window._searchResults && window._searchResults.searchSim){
+    // 「查看全部 n 条结果」：保持搜索引擎的关键词相似度顺序，不做 A→Z / 随机 / 等级 / 内容排序
+  }else if(order === 'contentDesc'){
     words = words.filter(function(w){ return contentWeight(w) > 0; });
     // 主序：内容权重 由高到低；次序：A→Z 字典序（同权重时顺序稳定、可预期）
     words = words.slice().sort((a,b)=>{
@@ -7416,11 +7509,32 @@ function doSearchCore(inputId, boxId, type){
   if(!kw){ hideSuggest(boxId); document.getElementById('searchResultArea').innerHTML=''; return; }
   let results = [];
   if(type==='en'){
-    results = DB.words.map(w=>({w, score:simEn(w.en,kw)}))
-      .filter(x=>x.score>0).sort((a,b)=>b.score-a.score).slice(0,30).map(x=>x.w);
-    const phHits = phraseHitsEn(kw, boxId==='wordsSearchSuggest' ? window._currentGroupId : null);
-    if(phHits.length) showSuggest(results, '英文', kw, boxId, inputId, phHits);
-    else showSuggest(results, '英文', kw, boxId, inputId);
+    const kws = parseEnKeywords(kw);
+    const gid = boxId==='wordsSearchSuggest' ? window._currentGroupId : null;
+    if(kws){
+      // 多关键词：每个词各自按 simEn 打分，取最高分（= 各关键词单独搜索结果的叠加），再统一降序
+      const scored = enScored(DB.words, kws);
+      const sc = {}; scored.forEach(x=>{ sc[String(x.w.id)] = {score:x.score, hitKw:x.hitKw}; });
+      results = scored.slice(0,30).map(x=>x.w);
+      // 短语命中同样按关键词叠加：逐个查、按 单词+短语 去重、按分数降序取前 12
+      const seenPh = {}, phAll = [];
+      kws.forEach(k=>phraseHitsEn(k, gid).forEach(x=>{
+        const key = String(x.w.id) + '|' + String(x.phrase.text||'');
+        if(seenPh[key]) return;
+        seenPh[key] = 1; phAll.push({w:x.w, phrase:x.phrase, score:x.score, hitKw:k});
+      }));
+      phAll.sort((a,b)=>b.score-a.score || String(a.phrase.text||'').localeCompare(String(b.phrase.text||'')));
+      const phHits = phAll.slice(0,12);
+      const multi = {kws, sc};
+      if(phHits.length) showSuggest(results, '英文', kw, boxId, inputId, phHits, multi);
+      else showSuggest(results, '英文', kw, boxId, inputId, undefined, multi);
+    } else {
+      results = DB.words.map(w=>({w, score:simEn(w.en,kw)}))
+        .filter(x=>x.score>0).sort((a,b)=>b.score-a.score).slice(0,30).map(x=>x.w);
+      const phHits = phraseHitsEn(kw, gid);
+      if(phHits.length) showSuggest(results, '英文', kw, boxId, inputId, phHits);
+      else showSuggest(results, '英文', kw, boxId, inputId);
+    }
   } else if(type==='cn'){
     results = DB.words.map(w=>{
       let maxScore=0, hit='';
@@ -7516,19 +7630,64 @@ function hl(text, kw){
   const safe = kw.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
   return text.replace(new RegExp('('+safe+')','gi'), '<span class="kw-hl">$1</span>');
 }
-function showSuggest(results, typeName, kw, boxId, inputId, phraseHits){
+
+/* ===== 英文多关键词搜索（/ 分隔，最多 30 个）=====
+   无 / 时返回 null，完全走原来的单关键词路径；有 / 时返回关键词数组。 */
+function parseEnKeywords(kw){
+  const raw = String(kw||'');
+  if(raw.indexOf('/') < 0) return null;
+  const seen = {}, out = [];
+  raw.split('/').forEach(part=>{
+    const k = part.trim(); if(!k) return;
+    const low = k.toLowerCase();
+    if(seen[low]) return;
+    seen[low] = 1; out.push(k);
+  });
+  return out.slice(0, 30);
+}
+/* 叠加口径：每个词对每个关键词分别打分，取最高分（并记录命中的关键词用于高亮）。
+   score>0 即表示该词出现在至少一个关键词的单独搜索结果里，因此结果是各关键词结果的并集。 */
+function enScored(pool, kws){
+  return (pool||[]).map(w=>{
+    let score = 0, hitKw = kws[0] || '';
+    kws.forEach(k=>{ const v = simEn(w.en, k); if(v > score){ score = v; hitKw = k; } });
+    return {w, score, hitKw};
+  }).filter(x=>x.score > 0)
+    .sort((a,b)=>b.score-a.score || String(a.w.en||'').localeCompare(String(b.w.en||''),'zh-Hans-CN-u-co-dict'));
+}
+/* 相似度级别：每 0.1 一档（1.0 精确 / 0.9 前缀 / 0.8 子串 / 其余模糊相似度分档） */
+function enLevel(score){ return Math.floor(score * 10 + 1e-9) / 10; }
+/* 同一级别的词合并成一行，用 / 隔开；行按级别降序，行内横向可滑动 */
+function multiGroupHtml(results, sc, limitRows){
+  const order = [], byLv = {};
+  results.forEach(w=>{
+    const info = sc[String(w.id)] || {score:0, hitKw:''};
+    const key = String(enLevel(info.score));
+    if(!byLv[key]){ byLv[key] = []; order.push(key); }
+    byLv[key].push({w, hitKw:info.hitKw});
+  });
+  return order.slice(0, limitRows).map(key=>{
+    const inner = byLv[key].map((x,i)=>
+      (i ? '<span class="si-multi-sep">/</span>' : '') +
+      `<span class="si-multi-word" onclick="pickSuggest('${escapeHtmlAttr(x.w.id)}','')">${hl(x.w.en||'', x.hitKw)}</span>`
+    ).join('');
+    return `<div class="si-multi-row"><div class="si-multi-words">${inner}</div></div>`;
+  }).join('');
+}
+
+function showSuggest(results, typeName, kw, boxId, inputId, phraseHits, multi){
   const box = document.getElementById(boxId);
   if(results.length===0 && !(phraseHits && phraseHits.length)){
     box.className='search-suggest show';
     box.innerHTML = `<div class="suggest-empty">没有找到匹配的${typeName}单词</div>`;
     return;
   }
-  const exact = results.filter(w=>w.en.toLowerCase()===kw.toLowerCase() ||
+  const exact = multi ? [] : results.filter(w=>w.en.toLowerCase()===kw.toLowerCase() ||
     (w.poses||[]).some(p=>p.meaning===kw)).slice(0,3);
   let html = '';
   if(phraseHits && phraseHits.length){
     html += `<div class="suggest-section"><div class="suggest-section-title">📌 短语（${phraseHits.length}）</div>` +
-      phraseHits.map(x=>phraseHitHtml(x, kw, inputId)).join('') + `</div>`;
+      phraseHits.map(x=>phraseHitHtml(x, x.hitKw || kw, inputId)).join('') + `</div>`;
   }
   if(results.length===0){
     box.className='search-suggest show';
@@ -7540,8 +7699,10 @@ function showSuggest(results, typeName, kw, boxId, inputId, phraseHits){
     html += `<div class="suggest-section"><div class="suggest-section-title">精确匹配</div>` +
       exact.map(w=>suggestItemHtml(w,kw)).join('') + `</div>`;
   }
+  const listHtml = multi ? multiGroupHtml(results, multi.sc, 12)
+    : results.slice(0,12).map(w=>suggestItemHtml(w,kw)).join('');
   html += `<div class="suggest-section"><div class="suggest-section-title">${typeName}相似度排序（${results.length}${results.length>=30?'+':''}）</div>` +
-    results.slice(0,12).map(w=>suggestItemHtml(w,kw)).join('') + `</div>`;
+    listHtml + `</div>`;
   if(results.length>12){
     html += `<div class="suggest-section"><div class="suggest-item" onclick="confirmSuggestAll('${boxId}','${inputId}')">
       <span class="si-en" style="color:var(--primary);">查看全部 ${results.length} 条结果 →</span></div></div>`;
@@ -7666,19 +7827,30 @@ function pickSuggest(wordId, kw){
 }
 function confirmSuggestAll(boxId, inputId){
   const kw = document.getElementById(inputId).value.trim();
+  const st = inputId==='wordsSearchInput' ? wordsSearchType : searchType;
   let results = [];
-  if(window._currentGroupId){ results = results0(kw, DB.words.filter(w=>wordInGroup(w, window._currentGroupId))); }
-  else results = results0(kw, DB.words);
+  if(window._currentGroupId){ results = results0(kw, DB.words.filter(w=>wordInGroup(w, window._currentGroupId)), st); }
+  else results = results0(kw, DB.words, st);
+  results = results.slice(0, 30);
+  // 标记挂在结果数组自身：所有已有的 _searchResults = null 会自动清掉它
+  results.searchSim = true;
   window._searchResults = results;
   hideSuggest(boxId);
   window._currentGroupId = null;
   window._currentDerivativeId = null;
   window._currentAffixId = null;
+  // 带本次搜索结果进入单词页：清掉旧分组筛选，并跳过 switchPage 默认的「全部单词」重置
+  wordsGroupFilter = 'all';
+  window._preserveFilterOnEnter = true;
   switchPage('words', document.querySelector('.bottom-nav button[data-page="words"]'));
 }
-function results0(kw, pool){
+function results0(kw, pool, type){
   if(!kw) return pool;
-  if(searchType==='en') return pool.map(w=>({w,score:simEn(w.en,kw)})).filter(x=>x.score>0).sort((a,b)=>b.score-a.score).map(x=>x.w);
+  if((type||searchType)==='en'){
+    const kws = parseEnKeywords(kw);
+    if(kws) return enScored(pool, kws).map(x=>x.w);
+    return pool.map(w=>({w,score:simEn(w.en,kw)})).filter(x=>x.score>0).sort((a,b)=>b.score-a.score).map(x=>x.w);
+  }
   return pool.map(w=>{let s=0;(w.poses||[]).forEach(p=>{s=Math.max(s,simCn(p.meaning,kw));});return {w,score:s};}).filter(x=>x.score>0).sort((a,b)=>b.score-a.score).map(x=>x.w);
 }
 function hideSuggest(boxId){
