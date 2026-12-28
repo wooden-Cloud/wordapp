@@ -3820,9 +3820,14 @@ function parsePasteLine(raw){
     // 根据词形反推原形 + 抽取变式（用于变式归并）；继承段不再反推，避免注入多余变式
     // 例：went v. 去 / apples n. 苹果（复数）/ bigger adj. 更大的
     const inflGuess = inherited ? null : guessInflection(en, pos);
-    const base = inflGuess ? inflGuess.base : en;
+    // 只有「词库里确实存在还原后的原形」才采用还原结果（apples → 已有 apple 时并入 apple）。
+    // 否则一律保留粘贴的原词：bus / class / focus / status / news / physics 等本身以
+    // s / es / ies 结尾的词，不能再被当成复数或第三人称单数剥掉末尾 s；
+    // 此时也不带 infl，避免把 bus 记成 bu 的复数变式。
+    const useGuess = !!(inflGuess && inflGuess.base !== en && findWordByEn(inflGuess.base));
+    const base = useGuess ? inflGuess.base : en;
     const item = { en: base, pos: pos, cn: cn };
-    if(inflGuess && inflGuess.infl) item.infl = inflGuess.infl;
+    if(useGuess && inflGuess.infl) item.infl = inflGuess.infl;
     if(!baseEn) baseEn = base;
     out.push(item);
   });
