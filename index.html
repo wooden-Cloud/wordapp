@@ -1427,7 +1427,11 @@ body.theme-dark .syn-tag{ background:#3d4570; color:#7bed9f; }
 .syn-chip.syn-pot .ph-text{ color:var(--secondary); }
 .syn-chip.syn-miss .ph-text{ color:var(--gray); }
 .syn-chip.syn-move-active.syn-pot .ph-text{ text-decoration:underline dotted; }
-.syn-block .phrase-list{ margin-bottom:2px; max-height:190px; overflow-y:auto; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; }
+.syn-block .phrase-list{ margin-bottom:2px; }
+.syn-expand-btn{ flex:0 0 auto; height:24px; padding:2px 9px; border-radius:12px; border:1px solid var(--border);
+  background:var(--light-gray); color:var(--primary); font-size:11.5px; font-weight:700; cursor:pointer; white-space:nowrap; }
+body.theme-dark .syn-expand-btn{ background:#3d4570; color:#a29bfe; }
+.syn-more-hint{ font-size:11.5px; color:var(--gray); margin:2px 0 0; }
 /* 近义长按拖动：区内排序 + 跨区移动 */
 .syn-chip{ user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; touch-action:pan-y; }
 body.syn-dragging, body.syn-dragging *{ touch-action:none !important; }
@@ -10264,22 +10268,37 @@ function synLatentItems(w, pot){
   });
   return synOrderedItems(w,a);
 }
+/* 展开/收起是资料页的显示偏好，刷新后保持；不写进词库数据 */
+function synExpanded(){ try{ return localStorage.getItem('syn_expanded_v1')==='1'; }catch(e){ return false; } }
+function synToggleExpand(){
+  try{ localStorage.setItem('syn_expanded_v1', synExpanded()?'0':'1'); }catch(e){}
+  synRefreshDetail();
+}
+var SYN_COLLAPSE_LIMIT=6;
+function synShownItems(a, expanded){ return expanded?a:a.slice(0,SYN_COLLAPSE_LIMIT); }
 function renderSynBlock(w){
   var near=synNearItems(w), latent=synLatentItems(w);
-  var move=synMoveOn();
+  var move=synMoveOn(), expanded=synExpanded();
+  var nearShow=synShownItems(near,expanded), latentShow=synShownItems(latent,expanded);
+  var hidden=Math.max(0,near.length-nearShow.length)+Math.max(0,latent.length-latentShow.length);
+  var canToggle=(near.length>SYN_COLLAPSE_LIMIT || latent.length>SYN_COLLAPSE_LIMIT);
   var html='<div class="word-detail-block syn-block" id="synBlock">';
   html+='<div class="word-detail-label syn-label-row"><span>🔗 近义 / 潜在近义</span>'
+      +(canToggle?'<button class="syn-expand-btn" onclick="synToggleExpand()">'+(expanded?'▴ 收起':'▾ 展开（还有 '+hidden+' 项）')+'</button>':'')
       +'<label class="syn-move-switch'+(move?' syn-move-on':'')+'"><input type="checkbox" id="synMoveChk" '+(move?'checked':'')+' onchange="synToggleMove(this)"> 移动</label></div>';
   html+='<div class="syn-sub-label">近义（'+near.length+'）</div><div class="phrase-list" data-syn-zone="direct">'
-      +(near.length?near.map(function(it){return synChipHtml(it,'direct');}).join(''):synEmptyHtml('暂无，点下面「＋ 加近义」或让 AI 补'))+'</div>';
+      +(nearShow.length?nearShow.map(function(it){return synChipHtml(it,'direct');}).join(''):synEmptyHtml('暂无，点下面「＋ 加近义」或让 AI 补'))+'</div>';
+  if(!expanded && near.length>nearShow.length) html+='<div class="syn-more-hint">…仅显示前 '+SYN_COLLAPSE_LIMIT+' 项，点「展开」看全部</div>';
   html+='<div class="syn-sub-label">潜在近义（'+latent.length+'）</div><div class="phrase-list" data-syn-zone="potential">'
-      +(latent.length?latent.map(function(it){return synChipHtml(it,'potential');}).join(''):synEmptyHtml('暂无：共同近义的其它成员，或从「近义」移过来的项会出现在这里'))+'</div>';
+      +(latentShow.length?latentShow.map(function(it){return synChipHtml(it,'potential');}).join(''):synEmptyHtml('暂无：共同近义的其它成员，或从「近义」移过来的项会出现在这里'))+'</div>';
+  if(!expanded && latent.length>latentShow.length) html+='<div class="syn-more-hint">…仅显示前 '+SYN_COLLAPSE_LIMIT+' 项，点「展开」看全部</div>';
   html+='<div class="syn-actions">'
       +'<button class="btn btn-outline" onclick="synManualAdd()">＋ 加近义</button>'
       +'<button class="btn btn-outline" onclick="synAiAdd()">✨ AI 添加一个</button></div>';
   html+='<div class="syn-hint">单词点一下跳资料（未收录跳在线查询）；表达点一下弹出组成它的词，再点那个词才跳转。AI 每次只补 1 个，先词后表达自动切换。'
       +(move?'「移动」已开：点近义→潜在近义，点潜在近义→近义（词性不同不会移回）。':'打开「移动」开关后，点近义会移到潜在近义，点潜在近义会移回近义。')
-      +'<br><b>长按</b>任一近义项可拖动：同区调换顺序，拖到另一区即跨区移动。</div>';
+      +'<br><b>长按</b>任一近义项可拖动：同区调换顺序，拖到另一区即跨区移动。'
+      +(expanded?'当前已展开全部，点「收起」每区只留前 '+SYN_COLLAPSE_LIMIT+' 项。':'收起时每区只显示最前面 '+SYN_COLLAPSE_LIMIT+' 项，点「展开」看全部。')+'</div>';
   html+='</div>';
   return html;
 }
