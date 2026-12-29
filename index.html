@@ -2855,6 +2855,21 @@ function removePhraseItem(i){
 
 // ===== 短语结构：{pos, text}；兼容旧的字符串格式，读取时自动升级 =====
 const PHRASE_POS_OPTIONS = ['n','v','adj','adv','prep'];
+/* AI 补齐返回的短语词性归一：去点、转小写、别名映射，只保留下拉/分组支持的 5 类；
+   管道占位串、中文说明、未知写法一律降级为无词性，避免写出 <phrase> 之类的脏标签。
+   只用于 AI 回填，不改动已有词库数据和手动输入路径。 */
+function normPhrasePos(s){
+  var t=String(s==null?'':s).trim().toLowerCase().replace(/[.．]/g,'').replace(/\s+/g,' ').trim();
+  if(!t || /[|/、,，]/.test(t)) return '';
+  var map={
+    n:'n', noun:'n', 名词:'n', 名词短语:'n',
+    v:'v', vt:'v', vi:'v', verb:'v', 动词:'v', 动词短语:'v', phrv:'v', phrasal:'v',
+    adj:'adj', adjective:'adj', 形容词:'adj', 形容词短语:'adj',
+    adv:'adv', adverb:'adv', 副词:'adv', 副词短语:'adv',
+    prep:'prep', preposition:'prep', 介词:'prep', 介词短语:'prep'
+  };
+  return map[t] || '';
+}
 function parsePhraseText(text){
   // 从短语文本识别词性标签：<v> 〈v〉 ［v］ [v] 【v】 〔v〕 (v.) v. v： 等
   var t0 = String(text == null ? '' : text).trim();
@@ -10211,14 +10226,18 @@ idbGetRaw().then(function(str){
        A=null 时拼出的字符串与原来逐字一致。 */
     var fields = ['"word":"规范写法"', '"phonetic":"/音标/"'];
     if(needMean && ok('meaning')) fields.push('"poses":[{"pos":"n.","meaning":"中文释义"}]');
-    if(ok('phrases'))   fields.push('"phrases":[{"pos":"n|v|adj|adv|prep","text":"短语英文","cn":"短语中文"}]');
+    if(ok('phrases'))   fields.push('"phrases":[{"pos":"v","text":"短语英文","cn":"短语中文"}]');
     if(ok('examples'))  fields.push('"examples":[{"en":"英文例句","cn":"例句中文"}]');
     if(ok('notes'))     fields.push('"notes":["简短记忆提示"]');
     return '你是英语词典助手。请为下面这个词/短语补充学习卡片内容，只输出 JSON，不要任何解释、不要 markdown 代码块。\n'
       + '字段要求：\n'
       + '{' + fields.join(',') + '}\n'
       + '规则：'
-      + (ok('phrases') ? ('phrases 请给 ' + wantPh + ' 条，pos 只能是 n v adj adv prep 之一（不带句点）；text 只放短语英文，中文只放在 cn 里，text 里绝对不要再写中文，中文只出现一次（例：{"text":"take care of","cn":"照顾"}）；') : '')
+      + (ok('phrases') ? ('phrases 请给 ' + wantPh + ' 条，pos 只能是 n v adj adv prep 之一（不带句点、小写、不要中文、不要管道符串）；'
+          + '判定依据：按【整个短语在句中充当的成分】归类，不是按核心词或首个单词的词性；'
+          + '以 be/助动词开头、整体作谓语的算 v（如 be fond of → v），去掉 be 后核心为形容词的算 adj（如 fond of → adj）；'
+          + '示例：take care of → v，in front of → prep，a lot of → adj，apple tree → n，very quickly → adv；'
+          + 'text 只放短语英文，中文只放在 cn 里，text 里绝对不要再写中文，中文只出现一次（例：{"pos":"v","text":"take care of","cn":"照顾"}）；') : '')
       + (ok('examples') ? ('examples 请给 ' + wantEx + ' 条，必须是简单易懂的英文句子；en 只放英文句子，中文翻译只放在 cn 里，en 里绝对不要再写中文翻译，中文只出现一次（例：{"en":"I am fond of music.","cn":"我喜欢音乐。"}）；') : '')
       + (ok('notes') ? ('notes 请给 ' + wantNt + ' 条，用中文，简短；') : '')
       + (have ? ('已有短语，不要重复也不要同义替换：' + have + '；') : '')
@@ -10284,7 +10303,7 @@ idbGetRaw().then(function(str){
       if(ta && (d.phrases||[]).length){
         var lines=(d.phrases||[]).map(function(p){
           var t=String((p&&p.text)||'').trim(); if(!t) return '';
-          var s=String((p&&p.pos)||'').trim().replace(/\.$/,'');
+          var s=normPhrasePos(p&&p.pos);
           return s ? '<'+s+'> '+t : t;
         }).filter(Boolean);
         if(lines.length){
@@ -10375,7 +10394,7 @@ idbGetRaw().then(function(str){
         var t=raw.replace(/[\u4e00-\u9fa5][\s\S]*$/,'').replace(/\s+$/,'');
         if(!t) return '';
         if(!cn && m) cn=m[0].trim();   // 模型只把中文放在 text 里时也不丢翻译
-        var s=String((p&&p.pos)||'').trim().replace(/\.$/,'');
+        var s=normPhrasePos(p&&p.pos);
         var body = cn ? (t + cn) : t;   // 中英紧挨，无间隙
         return s ? ('<'+s+'> '+body) : body;
       }).filter(Boolean);
@@ -10452,7 +10471,9 @@ idbGetRaw().then(function(str){
     var btn = (mode === 'pick') ? $('aiFillPickBtn') : $('aiFillBtn2');
     var busy = (mode === 'pick') ? '⏳ 补充中…' : '⏳ 一键补充中…';
     if(btn){ btn.disabled=true; btn.dataset._t=btn.textContent; btn.textContent=busy; }
-    callAI([{role:'user',content:buildPrompt(word, {phrases:wantPh, examples:wantEx, notes:wantNt, needMean:(mode==='pick'?false:!cnt.meaning), havePhraseEn:aiPhraseEnList(), allow:allow})}], {max_tokens:1024, temperature:0.2}).then(function(txt){
+    // 一键补充要同时出短语/例句/备注，按所需条数放宽 token，避免挤压时模型糊弄词性或截断
+    var aiFillTokens = Math.min(2048, Math.max(1024, (wantPh + wantEx + wantNt) * 220 + 512));
+    callAI([{role:'user',content:buildPrompt(word, {phrases:wantPh, examples:wantEx, notes:wantNt, needMean:(mode==='pick'?false:!cnt.meaning), havePhraseEn:aiPhraseEnList(), allow:allow})}], {max_tokens:aiFillTokens, temperature:0.2}).then(function(txt){
       var d=extractJSON(txt);
       if(!d || typeof d!=='object') throw new Error('返回内容无法解析');
       var r=fillFormAppend(d, allow);
