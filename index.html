@@ -10477,15 +10477,19 @@ idbGetRaw().then(function(str){
     if(id==null || typeof DB==='undefined' || !DB || !DB.words) return null;
     return DB.words.find(function(x){ return String(x.id)===String(id); }) || null;
   }
-  /* 按「一个分号隔一个中文」拆出不同中文义项，保留其词性用于提示词 */
+  /* 按「一个分号隔一个中文」拆出不同中文义项，保留其词性用于提示词。
+     去重键含词性标签：不同词性块里的相同中文是两个独立义项，不能只留第一个。 */
   function exmCollect(w){
     var out=[], seen={};
     (w.poses||[]).forEach(function(p){
+      var lab=displayPosLabel(p);
       String((p&&p.meaning)||'').split(/[；;]/).forEach(function(cn){
         var t=String(cn||'').trim();
-        if(!t || seen[t]) return;
-        seen[t]=true;
-        out.push({cn:t, pos:displayPosLabel(p)});
+        if(!t) return;
+        var key=lab+'\u0000'+t;
+        if(seen[key]) return;
+        seen[key]=true;
+        out.push({cn:t, pos:lab});
       });
     });
     return out;
@@ -10494,7 +10498,7 @@ idbGetRaw().then(function(str){
     var keys=Object.keys(exmSel), n=keys.length, t=$('exmTip'), btn=$('exmRunBtn');
     if(t){
       t.textContent = exmItems.length
-        ? ('共 '+exmItems.length+' 个中文义项，已选 '+n+' 个'+(n ? '：'+keys.sort(function(a,b){return Number(a)-Number(b);}).map(function(i){return exmItems[Number(i)].cn;}).join('、') : ''))
+        ? ('共 '+exmItems.length+' 个中文义项，已选 '+n+' 个'+(n ? '：'+keys.sort(function(a,b){return Number(a)-Number(b);}).map(function(i){var it=exmItems[Number(i)];return it && it.pos ? '['+it.pos+']'+it.cn : (it?it.cn:'');}).join('、') : ''))
         : '这个单词还没有可拆分的中文释义';
     }
     if(btn && !exmBusy) btn.disabled = !n;
@@ -10536,6 +10540,7 @@ idbGetRaw().then(function(str){
     var list=picks.map(function(it,i){ return (i+1)+'. ['+(it.pos||'词性未知')+'] '+it.cn; }).join('\n');
     var prompt='你是英语词典助手。单词「'+(w.en||'')+'」有下面几个中文义项（由释义按分号拆开），请为【每一个】义项各写 1 条简单、自然、能明显体现该义项的英文例句，并给出该例句的中文整句翻译。\n'
       +'规则：例句必须是完整英文句子、长度适中；tr 必须是对整句的中文翻译，不是单词释义；不要解释、不要编号、不要重复；每条例句只对应它自己的义项，不要混用别的义项。\n'
+      +'注意：列表中【中文相同但词性标签不同】的项属于不同义项，必须各写 1 条例句并体现各自词性用法，不要因为中文相同就合并或省略；items 数量与顺序必须和输入完全一致。\n'
       +'句式规则：标签为 [vt.] 的义项，例句中该动词后必须直接跟宾语；标签为 [vi.] 的义项，该动词后不得直接接宾语（用副词或介词短语表达，如 at eight / for me），否则算错；标签为 [vt./vi.] 或 [v.] 的不作强制。\n'
       +'写入格式：英文例句结尾标点后【直接紧接】中文翻译，中间不要空格、换行、破折号、冒号等任何分隔符（例：I am fond of music.我喜欢音乐。）；en 字段只放纯英文句子，tr 字段只放中文翻译，不要在 en 里重复写中文。\n'
       +'只输出 JSON：{"items":[{"cn":"原样回填对应中文义项","en":"English example sentence.","tr":"中文整句翻译。"}]}，items 数量与顺序必须和输入一致，不要 markdown 代码块。\n'
