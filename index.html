@@ -1428,6 +1428,17 @@ body.theme-dark .syn-tag{ background:#3d4570; color:#7bed9f; }
 .syn-chip.syn-miss .ph-text{ color:var(--gray); }
 .syn-chip.syn-move-active.syn-pot .ph-text{ text-decoration:underline dotted; }
 .syn-block .phrase-list{ margin-bottom:2px; }
+.syn-trash-btn{ flex:0 0 auto; height:28px; padding:2px 8px; border-radius:8px; border:1px solid var(--border);
+  background:var(--light-gray); color:var(--gray); font-size:15px; line-height:1; cursor:pointer; transition:all .15s; }
+.syn-trash-btn.syn-trash-over{ background:var(--danger); border-color:var(--danger); color:#fff; transform:scale(1.18); }
+body.syn-trash-armed .syn-trash-btn{ border-color:var(--danger); color:var(--danger); }
+.syn-restore-btn{ display:block; margin:14px auto 0; width:64px; height:64px; border-radius:50%;
+  border:2px dashed var(--primary); background:var(--light-gray); font-size:30px; line-height:1; cursor:pointer;
+  transition:all .15s; }
+.syn-restore-btn.syn-restore-over{ background:var(--primary); color:#fff; transform:scale(1.18); box-shadow:0 4px 14px rgba(0,0,0,.2); }
+body.theme-dark .syn-restore-btn{ background:#2d3436; color:#dfe6e9; }
+#synTrashList .syn-chip{ cursor:grab; }
+#synTrashTip{ font-size:12px; color:var(--gray); margin-top:10px; }
 .syn-expand-btn{ flex:0 0 auto; height:24px; padding:2px 9px; border-radius:12px; border:1px solid var(--border);
   background:var(--light-gray); color:var(--primary); font-size:11.5px; font-weight:700; cursor:pointer; white-space:nowrap; }
 body.theme-dark .syn-expand-btn{ background:#3d4570; color:#a29bfe; }
@@ -2416,6 +2427,17 @@ body.theme-dark .swp-card{ background:#353b48; }
     <button class="btn btn-primary btn-block" id="exmRunBtn" style="margin-top:12px;">✨ 补充所选例句</button>
   </div>
 </div>
+<!-- 模态框：🗑️ 已移除的近义（长按拖到 ♻️ 还原） -->
+<div class="modal-overlay" id="modalSynTrash">
+  <div class="modal-content">
+    <button class="modal-close" onclick="closeModal('modalSynTrash')">✕</button>
+    <div class="modal-title">🗑️ 已移除的近义</div>
+    <div style="font-size:12px; color:var(--gray); text-align:center; margin:-8px 0 12px;">长按下面任一项，拖到 ♻️ 可还原到原来的位置</div>
+    <div id="synTrashList" class="exm-list"></div>
+    <div id="synTrashTip"></div>
+    <button class="syn-restore-btn" id="synRestoreBtn" title="把已移除的项拖到这里还原" onclick="synRestoreHint()">♻️</button>
+  </div>
+</div>
 <!-- 模态框：AI 添加近义（先选中文义项，再选类型） -->
 <div class="modal-overlay" id="modalSynAiPick">
   <div class="modal-content">
@@ -3000,6 +3022,24 @@ function migrateData() {
       return { id:(e&&e.id)||genId(), text:String((typeof e==='string')?e:((e&&e.text)||'')).trim() };
     }).filter(function(e){ return e.text && !w.synExprs.some(function(x){ return String((typeof x==='string')?x:(x&&x.text||'')).trim().toLowerCase()===e.text.toLowerCase(); }); });
     if(!Array.isArray(w.synSeen)) w.synSeen = [];
+    // 拖进垃圾桶移除过的未收录项：防潜在近义由共现推导重新算回来；日后词被收进词库则自动失效
+    if(!Array.isArray(w.synExcluded)) w.synExcluded = [];
+    w.synExcluded = w.synExcluded.filter(function(k){ return typeof k==='string' && /^(word|expr)\|/.test(k); })
+      .filter(function(k,i,a){ return a.indexOf(k)===i; })
+      .filter(function(k){ return !synFindWord(k.slice(k.indexOf('|')+1)); });
+    // 🗑️ 回收站记录：只留未收录词的对象记录，归一化后与 synExcluded 对齐
+    if(!Array.isArray(w.synTrash)) w.synTrash = [];
+    w.synTrash = w.synTrash.filter(function(r){
+      if(!r || typeof r!=='object' || typeof r.key!=='string' || !/^word\|/.test(r.key)) return false;
+      var en=synKey(r.en||r.key.slice(5));
+      return en && r.key==='word|'+en && !synFindWord(en);
+    }).filter(function(r,i,a){ return a.findIndex(function(x){ return x.key===r.key; })===i; })
+      .map(function(r){
+        return {key:r.key, en:synKey(r.en||r.key.slice(5)),
+          zone:(r.zone==='potential'?'potential':'direct'),
+          orderIdx:(typeof r.orderIdx==='number'?r.orderIdx:-1),
+          fromDemoted:!!r.fromDemoted, hadSeen:!!r.hadSeen};
+      });
     if(!Array.isArray(w.synOrder)) w.synOrder = [];   // 用户拖动后的近义项顺序（key 列表）
     w.synOrder = w.synOrder.filter(function(k){ return typeof k==='string' && k; })
       .filter(function(k,i,a){ return a.indexOf(k)===i; });
@@ -10104,6 +10144,7 @@ idbGetRaw().then(function(str){
    w.synExprs    = [{id,text}] 近义里的「表达」项；w.synPotExprs = 移过去的潜在表达；
    w.synStage='words'|'exprs' 记录最近一次 AI 添加类型（由选义项面板的「添加近义词 / 添加近义表达」决定）；
    w.synSeen     = [] AI 已给过/已跳过、或被移走的候选，防重复。
+   w.synExcluded= [] 拖进 🗑️ 移除过的未收录项 key，防潜在近义再算回来（词被收录后自动失效）。
    UI 只有「近义」「潜在近义」两样；单词与表达在移动开关下性质一致。
    单词的潜在近义 = 共同近义的其它成员 ∪ 显式降级记录，排除自己与已有近义。 */
 function synKey(en){ return String(en||'').trim().toLowerCase().replace(/\s+/g,' '); }
@@ -10182,7 +10223,8 @@ function synPotential(w, direct){
     if(!o || o===k || dm[synKey(o)]) return;
     res[synKey(o)]={en:synKey(o), w:synFindWord(o)};
   });
-  return Object.keys(res).sort().map(function(x){ return res[x]; });
+  var ex=synExcluded(w);
+  return Object.keys(res).filter(function(x){ return ex.indexOf('word|'+x)<0; }).sort().map(function(x){ return res[x]; });
 }
 function synPosSet(w){
   var s={};
@@ -10233,6 +10275,99 @@ function synRefreshDetail(){
   try{ if(typeof bindPhraseLookup==='function') bindPhraseLookup(document.getElementById('modalWordDetail')); }catch(e){}
 }
 function synToast(msg){ try{ if(typeof showToast==='function'){ showToast(msg); return; } }catch(e){} try{ alert(msg); }catch(e){} }
+/* ===== 🗑️ 垃圾桶：只移除「未进入词库」的近义/潜在近义项 =====
+   已收录单词的互查边、近义表达都不受影响；移除后记 synExcluded 防共现重算回来，并入 synSeen 防 AI 再给。
+   w.synTrash = [{key,en,zone,orderIdx,fromDemoted,hadSeen}] 记录原分区与原顺序位置，供 ♻️ 精确还原。 */
+function synExcluded(w){ if(!Array.isArray(w.synExcluded)) w.synExcluded=[]; return w.synExcluded; }
+function synExcludedPush(w,key){
+  var l=synExcluded(w); if(l.indexOf(key)<0) l.push(key);
+  if(l.length>200) l.splice(0,l.length-200);
+  saveDBNow();
+}
+function synTrash(w){ if(!Array.isArray(w.synTrash)) w.synTrash=[]; return w.synTrash; }
+function synTrashAble(w,item){
+  return !!(w && item && item.type!=='expr' && !synFindWord(item.en));
+}
+function synTrashHint(){
+  synToast('长按「未进入词库」的近义/潜在近义项，拖进 🗑️ 即可移除；点 🗑️ 可查看并还原');
+}
+function synRestoreHint(){
+  synToast('长按上面任一项，拖到 ♻️ 即可还原到原来的位置');
+}
+function synTrashChipClick(){
+  synToast('长按这一项，拖到 ♻️ 还原到原来的位置');
+}
+function synTrashRender(){
+  var box=document.getElementById('synTrashList'); if(!box) return;
+  var w=synDetailWord(), recs=w?synTrash(w):[];
+  box.innerHTML = recs.length ? recs.map(function(r,i){
+    return '<span class="phrase-item syn-item syn-chip syn-pot" data-syn-en="'+escapeHtmlAttr(r.en)+'"'
+      +' data-syn-trash-i="'+i+'" onclick="synTrashChipClick()"><span class="ph-text">'+escapeHtml(r.en)+'</span></span>';
+  }).join('') : '<div class="syn-empty">暂无被移除的项</div>';
+  var tip=document.getElementById('synTrashTip');
+  if(tip) tip.textContent = recs.length ? ('共 '+recs.length+' 项，长按拖到 ♻️ 还原到原位置'):'把未进入词库的近义/潜在近义项拖进 🗑️ 后会出现在这里';
+  var btn=document.getElementById('synRestoreBtn');
+  if(btn) btn.style.opacity = recs.length?'1':'.45';
+}
+function synTrashOpen(){
+  var w=synDetailWord(); if(!w){ synToast('请先打开一个单词的资料'); return; }
+  synTrashRender();
+  try{ openModal('modalSynTrash'); }catch(e){}
+}
+function synTrashRemove(w,item){
+  if(!synTrashAble(w,item)){
+    synToast('🗑️ 只移除未进入词库的项（已收录词与表达不受影响）');
+    synRefreshDetail(); return false;
+  }
+  var k=synKey(item.en), key='word|'+k;
+  var ord=Array.isArray(w.synOrder)?w.synOrder:[];
+  var orderIdx=ord.indexOf(key);                 // -1 = 原本按字母序排、无显式顺序
+  var hadSeen=synSeen(w).indexOf(k)>=0;
+  var p=synPair(w.en,k);
+  var fromDemoted=(item.zone==='potential') && synDemoted().some(function(e){ return e.a===p.a && e.b===p.b; });
+  if(item.zone==='direct') synRemoveEdge(w.en,k,false);   // 删边，同时清掉对应降级记录
+  else { DB.synDemoted=synPairOf(synDemoted(),w.en,k); saveDBNow(); }
+  synExcludedPush(w,key); synSeenPush(w,k);
+  if(Array.isArray(w.synOrder)) w.synOrder=w.synOrder.filter(function(x){ return x!==key; });
+  var list=synTrash(w);
+  if(!list.some(function(r){ return r.key===key; })){
+    list.unshift({key:key,en:k,zone:item.zone,orderIdx:orderIdx,fromDemoted:fromDemoted,hadSeen:hadSeen});
+  }
+  saveDBNow(); synRefreshDetail(); synTrashRender();
+  synToast('已移除：'+item.en+'（点 🗑️ 可还原）');
+  return true;
+}
+function synTrashRestore(w,rec){
+  if(!w || !rec) return false;
+  var key=String(rec.key||''), k=synKey(rec.en||key.slice(key.indexOf('|')+1));
+  if(!k || key!=='word|'+k) return false;
+  var o=synFindWord(k);
+  if(o){ synToast('「'+k+'」已进入词库，不能按未收录项还原'); return false; }
+  // 先清排除/回收站/seen，再判共现，保证 synPotential 看到的是还原后的状态
+  var ex=synExcluded(w), ei=ex.indexOf(key); if(ei>=0) ex.splice(ei,1);
+  var tl=synTrash(w), ti=-1;
+  for(var i=0;i<tl.length;i++){ if(tl[i].key===key){ ti=i; break; } }
+  if(ti>=0) tl.splice(ti,1);
+  if(!rec.hadSeen){ var sn=synSeen(w), si=sn.indexOf(k); if(si>=0) sn.splice(si,1); }
+  var ord=Array.isArray(w.synOrder)?w.synOrder:(w.synOrder=[]);
+  if(ord.indexOf(key)<0 && typeof rec.orderIdx==='number' && rec.orderIdx>=0){
+    ord.splice(Math.min(rec.orderIdx,ord.length),0,key);
+  }
+  if(rec.zone==='direct'){
+    synAddEdge(w.en,k);   // 恢复互查边，同时清掉对应降级记录
+  }else if(!synHas(w.en,k)){
+    var p=synPair(w.en,k);
+    var back=synPotential(w).some(function(x){ return synKey(x.en)===k; });
+    // 原本是显式降级记录，或共现条件已不成立：补一条降级记录保证回到潜在近义原位
+    if((rec.fromDemoted || !back) && p.a && p.b && p.a!==p.b
+       && !synDemoted().some(function(e){ return e.a===p.a && e.b===p.b; })){
+      synDemoted().push({a:p.a,b:p.b});
+    }
+  }
+  saveDBNow(); synRefreshDetail(); synTrashRender();
+  synToast('已还原到'+(rec.zone==='direct'?'近义':'潜在近义')+'：'+k);
+  return true;
+}
 function synLookupEn(en){
   try{
     var L=document.getElementById('lkModal'), inp=document.getElementById('lkInput'), go=document.getElementById('lkGo');
@@ -10280,7 +10415,8 @@ function synLatentItems(w, pot){
   synPotExprs(w).forEach(function(e){
     var t=synExprText(e).trim(); if(t) a.push({en:t, w:null, type:'expr'});
   });
-  return synOrderedItems(w,a);
+  var ex=synExcluded(w);
+  return synOrderedItems(w,a.filter(function(x){ return ex.indexOf(synItemKey(x))<0; }));
 }
 /* 展开/收起是资料页的显示偏好，刷新后保持；不写进词库数据 */
 function synExpanded(){ try{ return localStorage.getItem('syn_expanded_v1')==='1'; }catch(e){ return false; } }
@@ -10308,11 +10444,13 @@ function renderSynBlock(w){
   if(!expanded && latent.length>latentShow.length) html+='<div class="syn-more-hint">…仅显示前 '+SYN_COLLAPSE_LIMIT+' 项，点「展开」看全部</div>';
   html+='<div class="syn-actions">'
       +'<button class="btn btn-outline" onclick="synManualAdd()">＋ 加近义</button>'
-      +'<button class="btn btn-outline" onclick="synAiAdd()">✨ AI 选义项添加</button></div>';
+      +'<button class="btn btn-outline" onclick="synAiAdd()">✨ AI 选义项添加</button>'
+      +'<button class="syn-trash-btn" id="synTrash" title="点开查看并还原已移除的项；长按未收录项拖进来可移除" onclick="synTrashOpen()">🗑️</button></div>';
   html+='<div class="syn-hint">单词点一下跳资料（未收录跳在线查询）；表达点一下弹出组成它的词，再点那个词才跳转。AI 每次只补 1 个，先词后表达自动切换。'
       +(move?'「移动」已开：点近义→潜在近义，点潜在近义→近义（词性不同不会移回）。':'打开「移动」开关后，点近义会移到潜在近义，点潜在近义会移回近义。')
       +'<br>「AI 选义项添加」：先选中文义项，再选添加近义词或近义表达，每次加 1 个。'
-      +'<br><b>长按</b>任一近义项可拖动：同区调换顺序，拖到另一区即跨区移动。'
+      +'<br><b>长按</b>任一近义项可拖动：同区调换顺序，拖到另一区即跨区移动；未进入词库的项拖进 🗑️ 可移除。'
+      +'<br>点 🗑️ 看已移除的项，长按拖到 ♻️ 可还原到原来的位置。'
       +(expanded?'当前已展开全部，点「收起」每区只留前 '+SYN_COLLAPSE_LIMIT+' 项。':'收起时每区只显示最前面 '+SYN_COLLAPSE_LIMIT+' 项，点「展开」看全部。')+'</div>';
   html+='</div>';
   return html;
@@ -10356,16 +10494,23 @@ function synChipClick(en, zone, type){
    顺序偏好存 w.synOrder（key 列表，key 不含分区，跨区后仍保留次序）；
    跨区时复用「移动」开关那套降级/升级函数，词性/冲突校验与点击移动完全一致。 */
 var SYN_DRAG={bound:false,timer:null,active:false,item:null,w:null,ghost:null,overlay:null,
-  x:0,y:0,sx:0,sy:0,pid:null,suppress:false,dropList:null,dropChip:null,after:false};
+  x:0,y:0,sx:0,sy:0,pid:null,suppress:false,dropList:null,dropChip:null,after:false,
+  src:'block',rec:null,trashOver:false,restoreOver:false};
 function synDragCancelTimer(){ if(SYN_DRAG.timer){ clearTimeout(SYN_DRAG.timer); SYN_DRAG.timer=null; } }
 function synDragInit(){
   if(SYN_DRAG.bound) return; SYN_DRAG.bound=true;
   document.addEventListener('pointerdown',function(e){
     SYN_DRAG.suppress=false;
-    var chip=(e.target&&e.target.closest)?e.target.closest('#synBlock .syn-chip'):null;
+    var chip=(e.target&&e.target.closest)?e.target.closest('#synBlock .syn-chip, #synTrashList .syn-chip'):null;
     synDragCancelTimer();
     if(!chip || e.button>0) return;
     var w=synDetailWord(); if(!w) return;
+    SYN_DRAG.src=chip.closest('#synTrashList')?'trash':'block';
+    SYN_DRAG.rec=null;
+    if(SYN_DRAG.src==='trash'){
+      SYN_DRAG.rec=synTrash(w)[Number(chip.dataset.synTrashI)]||null;
+      if(!SYN_DRAG.rec) return;
+    }
     SYN_DRAG.sx=e.clientX; SYN_DRAG.sy=e.clientY; SYN_DRAG.pid=e.pointerId;
     SYN_DRAG.timer=setTimeout(function(){ synDragActivate(chip,w,e.clientX,e.clientY); },450);
   },true);
@@ -10385,13 +10530,15 @@ function synDragInit(){
     SYN_DRAG.suppress=false; e.stopPropagation(); e.preventDefault();
   },true);
   document.addEventListener('contextmenu',function(e){
-    if(e.target&&e.target.closest&&e.target.closest('#synBlock .syn-chip')) e.preventDefault();
+    if(e.target&&e.target.closest&&e.target.closest('#synBlock .syn-chip, #synTrashList .syn-chip')) e.preventDefault();
   },true);
 }
 function synDragActivate(chip,w,x,y){
   SYN_DRAG.timer=null; SYN_DRAG.active=true; SYN_DRAG.w=w; SYN_DRAG.x=x; SYN_DRAG.y=y;
-  SYN_DRAG.item={en:chip.dataset.synEn, zone:chip.dataset.synZone, type:chip.dataset.synType};
+  SYN_DRAG.item={en:chip.dataset.synEn, zone:chip.dataset.synZone||'', type:chip.dataset.synType||'word',
+    src:SYN_DRAG.src, rec:SYN_DRAG.rec};
   document.body.classList.add('syn-dragging');
+  if(SYN_DRAG.src==='block' && synTrashAble(w,SYN_DRAG.item)) document.body.classList.add('syn-trash-armed');
   chip.classList.add('syn-drag-src');
   var g=chip.cloneNode(true);
   g.id='synDragGhost'; g.removeAttribute('onclick');
@@ -10400,7 +10547,7 @@ function synDragActivate(chip,w,x,y){
   document.body.appendChild(g); SYN_DRAG.ghost=g;
   var ov=document.createElement('div'); ov.id='synDragOverlay';
   document.body.appendChild(ov); SYN_DRAG.overlay=ov;
-  try{ if(typeof showToast==='function') showToast('拖动中：同区换顺序，拖到另一区即移动'); }catch(e){}
+  try{ if(typeof showToast==='function') showToast(SYN_DRAG.src==='trash'?'拖动中：拖到 ♻️ 还原到原位置':'拖动中：同区换顺序，拖到另一区即移动，拖进 🗑️ 可移除'); }catch(e){}
   synDragMove(x,y);
 }
 function synDragClearMarks(){
@@ -10408,6 +10555,9 @@ function synDragClearMarks(){
     c.classList.remove('syn-drop-before','syn-drop-after');
   });
   document.querySelectorAll('#synBlock .phrase-list.syn-drop-zone').forEach(function(l){ l.classList.remove('syn-drop-zone'); });
+  var t=document.getElementById('synTrash'); if(t) t.classList.remove('syn-trash-over');
+  var r=document.getElementById('synRestoreBtn'); if(r) r.classList.remove('syn-restore-over');
+  SYN_DRAG.trashOver=false; SYN_DRAG.restoreOver=false;
 }
 function synDragMove(x,y){
   SYN_DRAG.x=x; SYN_DRAG.y=y;
@@ -10425,6 +10575,16 @@ function synDragMove(x,y){
   if(SYN_DRAG.overlay) SYN_DRAG.overlay.style.pointerEvents='none';
   var el=document.elementFromPoint(x,y);
   if(SYN_DRAG.overlay) SYN_DRAG.overlay.style.pointerEvents='auto';
+  var trashBtn=(el&&el.closest)?el.closest('#synTrash'):null;
+  var restoreBtn=(el&&el.closest)?el.closest('#synRestoreBtn'):null;
+  if(SYN_DRAG.item && SYN_DRAG.item.src==='trash'){
+    if(restoreBtn){ SYN_DRAG.restoreOver=true; restoreBtn.classList.add('syn-restore-over'); }
+    return;
+  }
+  if(trashBtn && SYN_DRAG.w && SYN_DRAG.item && synTrashAble(SYN_DRAG.w,SYN_DRAG.item)){
+    SYN_DRAG.trashOver=true; trashBtn.classList.add('syn-trash-over');
+    return;   // 命中垃圾桶时不再计算列表落点
+  }
   var list=(el&&el.closest)?el.closest('#synBlock .phrase-list'):null;
   if(!list) return;
   SYN_DRAG.dropList=list; list.classList.add('syn-drop-zone');
@@ -10449,13 +10609,14 @@ function synDragMove(x,y){
   best.classList.add(after?'syn-drop-after':'syn-drop-before');
 }
 function synDragCleanup(){
-  document.body.classList.remove('syn-dragging');
+  document.body.classList.remove('syn-dragging','syn-trash-armed');
   synDragClearMarks();
   document.querySelectorAll('#synBlock .syn-chip.syn-drag-src').forEach(function(c){ c.classList.remove('syn-drag-src'); });
   if(SYN_DRAG.ghost){ SYN_DRAG.ghost.remove(); SYN_DRAG.ghost=null; }
   if(SYN_DRAG.overlay){ SYN_DRAG.overlay.remove(); SYN_DRAG.overlay=null; }
   SYN_DRAG.active=false; SYN_DRAG.item=null; SYN_DRAG.w=null;
   SYN_DRAG.dropList=null; SYN_DRAG.dropChip=null; SYN_DRAG.after=false;
+  SYN_DRAG.src='block'; SYN_DRAG.rec=null; SYN_DRAG.trashOver=false; SYN_DRAG.restoreOver=false;
 }
 function synDragSuppressClick(){
   SYN_DRAG.suppress=true;
@@ -10505,8 +10666,15 @@ function synDragEnd(x,y){
   synDragMove(x,y);
   zone=d.dropList?(d.dropList.dataset.synZone||''):'';
   chip=d.dropChip; after=d.after;
+  var src=item&&item.src, rec=item&&item.rec, trashOver=d.trashOver, restoreOver=d.restoreOver;
   synDragCleanup(); synDragSuppressClick();
-  if(!item || !w || !zone) return;
+  if(!item || !w) return;
+  if(src==='trash'){
+    if(restoreOver && rec) synTrashRestore(w,rec);
+    return;
+  }
+  if(trashOver){ synTrashRemove(w,item); return; }
+  if(!zone) return;
   if(!synDragApply(w,item,zone,chip,after)){ synRefreshDetail(); return; }
   synRefreshDetail();
   synToast(zone===item.zone?('已调整顺序：'+item.en)
