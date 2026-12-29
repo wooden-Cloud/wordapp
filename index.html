@@ -1428,6 +1428,19 @@ body.theme-dark .syn-tag{ background:#3d4570; color:#7bed9f; }
 .syn-chip.syn-miss .ph-text{ color:var(--gray); }
 .syn-chip.syn-move-active.syn-pot .ph-text{ text-decoration:underline dotted; }
 .syn-block .phrase-list{ margin-bottom:2px; max-height:190px; overflow-y:auto; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; }
+/* 近义长按拖动：区内排序 + 跨区移动 */
+.syn-chip{ user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; touch-action:pan-y; }
+body.syn-dragging, body.syn-dragging *{ touch-action:none !important; }
+body.syn-dragging .syn-chip{ cursor:grabbing; }
+.syn-chip.syn-drag-src{ opacity:.35; }
+.syn-chip.syn-drop-before{ box-shadow:inset 3px 0 0 var(--primary); }
+.syn-chip.syn-drop-after{ box-shadow:inset -3px 0 0 var(--primary); }
+.syn-block .phrase-list.syn-drop-zone{ outline:2px dashed var(--primary); outline-offset:2px; border-radius:8px; }
+#synDragGhost{ position:fixed; z-index:9999; pointer-events:none; margin:0; opacity:.92;
+  transform:translate(-50%,-50%); box-shadow:0 6px 18px rgba(0,0,0,.25); background:#fff; }
+body.theme-dark #synDragGhost{ background:#2d3436; }
+#synDragOverlay{ position:fixed; inset:0; z-index:9998; touch-action:none; }
+.syn-hint b{ color:var(--primary); }
 .syn-empty{ font-size:12px; color:var(--gray); margin:2px 0 4px; }
 .syn-hint{ font-size:11.5px; color:var(--gray); line-height:1.6; margin-top:6px; }
 body.theme-dark .syn-chip.syn-pot .ph-text{ color:#7bed9f; }
@@ -2969,6 +2982,9 @@ function migrateData() {
       return { id:(e&&e.id)||genId(), text:String((typeof e==='string')?e:((e&&e.text)||'')).trim() };
     }).filter(function(e){ return e.text && !w.synExprs.some(function(x){ return String((typeof x==='string')?x:(x&&x.text||'')).trim().toLowerCase()===e.text.toLowerCase(); }); });
     if(!Array.isArray(w.synSeen)) w.synSeen = [];
+    if(!Array.isArray(w.synOrder)) w.synOrder = [];   // 用户拖动后的近义项顺序（key 列表）
+    w.synOrder = w.synOrder.filter(function(k){ return typeof k==='string' && k; })
+      .filter(function(k,i,a){ return a.indexOf(k)===i; });
     if(w.synStage!=='words' && w.synStage!=='exprs') w.synStage = 'words';
     // 旧数据兼容：没有 groupIds 字段时，才用旧的 groupId 字段初始化
     if(!Array.isArray(w.groupIds)){ w.groupIds = [w.groupId || ''].filter(Boolean); }
@@ -10215,14 +10231,30 @@ function synChipHtml(it, zone){
     +' onclick="synChipClick(this.dataset.synEn,this.dataset.synZone,this.dataset.synType)"><span class="ph-text" data-pl-bound="1">'+label+'</span></span>';
 }
 function synEmptyHtml(txt){ return '<div class="syn-empty">'+escapeHtml(txt)+'</div>'; }
-function synSortItems(a){ return a.slice().sort(function(x,y){ return x.en<y.en?-1:(x.en>y.en?1:0); }); }
+/* 拖动顺序：key 不含分区，跨区移动后仍保留相对次序；未记录过的按字母序排后面 */
+function synItemKey(it){ return (it.type||'word')+'|'+synKey(it.en); }
+function synOrderedItems(w, a){
+  var ord=(w&&Array.isArray(w.synOrder))?w.synOrder:[], rank={};
+  ord.forEach(function(k,i){ rank[k]=i; });
+  return a.slice().sort(function(x,y){
+    var rx=rank[synItemKey(x)], ry=rank[synItemKey(y)];
+    if(rx===undefined && ry===undefined) return x.en<y.en?-1:(x.en>y.en?1:0);
+    if(rx===undefined) return 1;
+    if(ry===undefined) return -1;
+    return rx-ry;
+  });
+}
+function synSetOrder(w, near, latent){
+  w.synOrder=near.concat(latent).map(synItemKey);
+  saveDBNow();
+}
 function synNearItems(w, direct){
   direct=direct||synDirect(w);
   var a=direct.map(function(x){ return {en:x.en, w:x.w, type:'word'}; });
   synExprs(w).forEach(function(e){
     var t=synExprText(e).trim(); if(t) a.push({en:t, w:null, type:'expr'});
   });
-  return synSortItems(a);
+  return synOrderedItems(w,a);
 }
 function synLatentItems(w, pot){
   pot=pot||synPotential(w);
@@ -10230,7 +10262,7 @@ function synLatentItems(w, pot){
   synPotExprs(w).forEach(function(e){
     var t=synExprText(e).trim(); if(t) a.push({en:t, w:null, type:'expr'});
   });
-  return synSortItems(a);
+  return synOrderedItems(w,a);
 }
 function renderSynBlock(w){
   var near=synNearItems(w), latent=synLatentItems(w);
@@ -10238,15 +10270,16 @@ function renderSynBlock(w){
   var html='<div class="word-detail-block syn-block" id="synBlock">';
   html+='<div class="word-detail-label syn-label-row"><span>🔗 近义 / 潜在近义</span>'
       +'<label class="syn-move-switch'+(move?' syn-move-on':'')+'"><input type="checkbox" id="synMoveChk" '+(move?'checked':'')+' onchange="synToggleMove(this)"> 移动</label></div>';
-  html+='<div class="syn-sub-label">近义（'+near.length+'）</div><div class="phrase-list">'
+  html+='<div class="syn-sub-label">近义（'+near.length+'）</div><div class="phrase-list" data-syn-zone="direct">'
       +(near.length?near.map(function(it){return synChipHtml(it,'direct');}).join(''):synEmptyHtml('暂无，点下面「＋ 加近义」或让 AI 补'))+'</div>';
-  html+='<div class="syn-sub-label">潜在近义（'+latent.length+'）</div><div class="phrase-list">'
+  html+='<div class="syn-sub-label">潜在近义（'+latent.length+'）</div><div class="phrase-list" data-syn-zone="potential">'
       +(latent.length?latent.map(function(it){return synChipHtml(it,'potential');}).join(''):synEmptyHtml('暂无：共同近义的其它成员，或从「近义」移过来的项会出现在这里'))+'</div>';
   html+='<div class="syn-actions">'
       +'<button class="btn btn-outline" onclick="synManualAdd()">＋ 加近义</button>'
       +'<button class="btn btn-outline" onclick="synAiAdd()">✨ AI 添加一个</button></div>';
   html+='<div class="syn-hint">单词点一下跳资料（未收录跳在线查询）；表达点一下弹出组成它的词，再点那个词才跳转。AI 每次只补 1 个，先词后表达自动切换。'
-      +(move?'「移动」已开：点近义→潜在近义，点潜在近义→近义（词性不同不会移回）。':'打开「移动」开关后，点近义会移到潜在近义，点潜在近义会移回近义。')+'</div>';
+      +(move?'「移动」已开：点近义→潜在近义，点潜在近义→近义（词性不同不会移回）。':'打开「移动」开关后，点近义会移到潜在近义，点潜在近义会移回近义。')
+      +'<br><b>长按</b>任一近义项可拖动：同区调换顺序，拖到另一区即跨区移动。</div>';
   html+='</div>';
   return html;
 }
@@ -10285,6 +10318,167 @@ function synChipClick(en, zone, type){
   }
   if(o) openWordDetail(o.id); else synLookupEn(en);
 }
+/* ===== 近义项长按拖动：区内换顺序 + 跨区移动 =====
+   顺序偏好存 w.synOrder（key 列表，key 不含分区，跨区后仍保留次序）；
+   跨区时复用「移动」开关那套降级/升级函数，词性/冲突校验与点击移动完全一致。 */
+var SYN_DRAG={bound:false,timer:null,active:false,item:null,w:null,ghost:null,overlay:null,
+  x:0,y:0,sx:0,sy:0,pid:null,suppress:false,dropList:null,dropChip:null,after:false};
+function synDragCancelTimer(){ if(SYN_DRAG.timer){ clearTimeout(SYN_DRAG.timer); SYN_DRAG.timer=null; } }
+function synDragInit(){
+  if(SYN_DRAG.bound) return; SYN_DRAG.bound=true;
+  document.addEventListener('pointerdown',function(e){
+    SYN_DRAG.suppress=false;
+    var chip=(e.target&&e.target.closest)?e.target.closest('#synBlock .syn-chip'):null;
+    synDragCancelTimer();
+    if(!chip || e.button>0) return;
+    var w=synDetailWord(); if(!w) return;
+    SYN_DRAG.sx=e.clientX; SYN_DRAG.sy=e.clientY; SYN_DRAG.pid=e.pointerId;
+    SYN_DRAG.timer=setTimeout(function(){ synDragActivate(chip,w,e.clientX,e.clientY); },450);
+  },true);
+  document.addEventListener('pointermove',function(e){
+    if(SYN_DRAG.timer && (Math.abs(e.clientX-SYN_DRAG.sx)>8 || Math.abs(e.clientY-SYN_DRAG.sy)>8)) synDragCancelTimer();
+    if(!SYN_DRAG.active || e.pointerId!==SYN_DRAG.pid) return;
+    if(e.cancelable) e.preventDefault();
+    synDragMove(e.clientX,e.clientY);
+  },true);
+  document.addEventListener('pointerup',function(e){
+    synDragCancelTimer();
+    if(SYN_DRAG.active) synDragEnd(e.clientX,e.clientY);
+  },true);
+  document.addEventListener('pointercancel',function(){ synDragCancelTimer(); if(SYN_DRAG.active) synDragAbort(); },true);
+  document.addEventListener('click',function(e){
+    if(!SYN_DRAG.suppress) return;
+    SYN_DRAG.suppress=false; e.stopPropagation(); e.preventDefault();
+  },true);
+  document.addEventListener('contextmenu',function(e){
+    if(e.target&&e.target.closest&&e.target.closest('#synBlock .syn-chip')) e.preventDefault();
+  },true);
+}
+function synDragActivate(chip,w,x,y){
+  SYN_DRAG.timer=null; SYN_DRAG.active=true; SYN_DRAG.w=w; SYN_DRAG.x=x; SYN_DRAG.y=y;
+  SYN_DRAG.item={en:chip.dataset.synEn, zone:chip.dataset.synZone, type:chip.dataset.synType};
+  document.body.classList.add('syn-dragging');
+  chip.classList.add('syn-drag-src');
+  var g=chip.cloneNode(true);
+  g.id='synDragGhost'; g.removeAttribute('onclick');
+  g.classList.remove('syn-drag-src','syn-drop-before','syn-drop-after');
+  g.style.width=Math.min(chip.getBoundingClientRect().width||120, window.innerWidth-40)+'px';
+  document.body.appendChild(g); SYN_DRAG.ghost=g;
+  var ov=document.createElement('div'); ov.id='synDragOverlay';
+  document.body.appendChild(ov); SYN_DRAG.overlay=ov;
+  try{ if(typeof showToast==='function') showToast('拖动中：同区换顺序，拖到另一区即移动'); }catch(e){}
+  synDragMove(x,y);
+}
+function synDragClearMarks(){
+  document.querySelectorAll('#synBlock .syn-chip.syn-drop-before, #synBlock .syn-chip.syn-drop-after').forEach(function(c){
+    c.classList.remove('syn-drop-before','syn-drop-after');
+  });
+  document.querySelectorAll('#synBlock .phrase-list.syn-drop-zone').forEach(function(l){ l.classList.remove('syn-drop-zone'); });
+}
+function synDragMove(x,y){
+  SYN_DRAG.x=x; SYN_DRAG.y=y;
+  var g=SYN_DRAG.ghost; if(!g) return;
+  g.style.left=x+'px'; g.style.top=(y-18)+'px';
+  SYN_DRAG.dropList=null; SYN_DRAG.dropChip=null; SYN_DRAG.after=false;
+  synDragClearMarks();
+  // 拖到弹窗上下边缘时，让资料弹窗跟着滚，便于把项拖到另一区
+  var sc=document.querySelector('#modalWordDetail .modal-content');
+  if(sc && sc.scrollHeight>sc.clientHeight+1){
+    var sr=sc.getBoundingClientRect();
+    if(y>sr.bottom-44) sc.scrollTop+=12;
+    else if(y<sr.top+44) sc.scrollTop-=12;
+  }
+  if(SYN_DRAG.overlay) SYN_DRAG.overlay.style.pointerEvents='none';
+  var el=document.elementFromPoint(x,y);
+  if(SYN_DRAG.overlay) SYN_DRAG.overlay.style.pointerEvents='auto';
+  var list=(el&&el.closest)?el.closest('#synBlock .phrase-list'):null;
+  if(!list) return;
+  SYN_DRAG.dropList=list; list.classList.add('syn-drop-zone');
+  var r=list.getBoundingClientRect();
+  if(list.scrollHeight>list.clientHeight+1){
+    if(y<r.top+26) list.scrollTop-=14;
+    else if(y>r.bottom-26) list.scrollTop+=14;
+  }
+  var chips=[].slice.call(list.querySelectorAll('.syn-chip')).filter(function(c){ return !c.classList.contains('syn-drag-src'); });
+  if(!chips.length) return;
+  var best=null,bd=Infinity;
+  chips.forEach(function(c){
+    var q=c.getBoundingClientRect();
+    var cx=Math.max(q.left,Math.min(x,q.right)), cy=Math.max(q.top,Math.min(y,q.bottom));
+    var d=(cx-x)*(cx-x)+(cy-y)*(cy-y);
+    if(d<bd){ bd=d; best=c; }
+  });
+  if(!best) return;
+  var q=best.getBoundingClientRect();
+  var after=(y>q.top+q.height/2)||(y>=q.top&&y<=q.bottom&&x>q.left+q.width/2);
+  SYN_DRAG.dropChip=best; SYN_DRAG.after=after;
+  best.classList.add(after?'syn-drop-after':'syn-drop-before');
+}
+function synDragCleanup(){
+  document.body.classList.remove('syn-dragging');
+  synDragClearMarks();
+  document.querySelectorAll('#synBlock .syn-chip.syn-drag-src').forEach(function(c){ c.classList.remove('syn-drag-src'); });
+  if(SYN_DRAG.ghost){ SYN_DRAG.ghost.remove(); SYN_DRAG.ghost=null; }
+  if(SYN_DRAG.overlay){ SYN_DRAG.overlay.remove(); SYN_DRAG.overlay=null; }
+  SYN_DRAG.active=false; SYN_DRAG.item=null; SYN_DRAG.w=null;
+  SYN_DRAG.dropList=null; SYN_DRAG.dropChip=null; SYN_DRAG.after=false;
+}
+function synDragSuppressClick(){
+  SYN_DRAG.suppress=true;
+  setTimeout(function(){ SYN_DRAG.suppress=false; },400);
+}
+function synDragAbort(){ synDragCleanup(); synDragSuppressClick(); }
+/* 跨区的数据层迁移：与「移动」开关同源 */
+function synDragMigrate(w,item,targetZone){
+  var en=item.en, type=item.type;
+  if(targetZone==='potential'){
+    if(type==='expr'){ if(!synDemoteExpr(w,en)) return false; synSeenPush(w,en); saveDBNow(); }
+    else { synRemoveEdge(w.en,en,true); synSeenPush(w,en); saveDBNow(); }
+    return true;
+  }
+  if(type==='expr'){
+    var r=synPromoteExpr(w,en);
+    if(r==='conflict'){ synToast('「'+en+'」含已在近义行列的词，不能移回'); return false; }
+    return !!r;
+  }
+  var o=synFindWord(en);
+  if(!synPosOk(w,o)){ synToast('词性不同，不能移为近义'); return false; }
+  if(!synPromote(w.en,en)){ synToast('已经是近义了'); return false; }
+  return true;
+}
+function synDragApply(w,item,targetZone,dropChip,after){
+  var it={en:item.en,type:item.type,w:(item.type==='expr')?null:synFindWord(item.en)};
+  var near=synNearItems(w), latent=synLatentItems(w);
+  var src=(item.zone==='direct')?near:latent, key=synItemKey(it), idx=-1;
+  src.forEach(function(x,i){ if(idx<0 && synItemKey(x)===key) idx=i; });
+  if(idx<0) return false;
+  var moved=src.splice(idx,1)[0];
+  var target=(targetZone==='direct')?near:latent, pos=target.length;
+  if(dropChip){
+    var dk=synItemKey({en:dropChip.dataset.synEn,type:dropChip.dataset.synType}), found=-1;
+    target.forEach(function(x,i){ if(found<0 && synItemKey(x)===dk) found=i; });
+    if(found>=0) pos=found+(after?1:0);
+  }
+  target.splice(Math.max(0,Math.min(pos,target.length)),0,moved);
+  if(targetZone!==item.zone && !synDragMigrate(w,item,targetZone)) return false;
+  synSetOrder(w,near,latent);
+  return true;
+}
+function synDragEnd(x,y){
+  var d=SYN_DRAG, item=d.item, w=d.w;
+  var zone=d.dropList?(d.dropList.dataset.synZone||''):'';
+  var chip=d.dropChip, after=d.after;
+  synDragMove(x,y);
+  zone=d.dropList?(d.dropList.dataset.synZone||''):'';
+  chip=d.dropChip; after=d.after;
+  synDragCleanup(); synDragSuppressClick();
+  if(!item || !w || !zone) return;
+  if(!synDragApply(w,item,zone,chip,after)){ synRefreshDetail(); return; }
+  synRefreshDetail();
+  synToast(zone===item.zone?('已调整顺序：'+item.en)
+    :(zone==='potential'?('已移到潜在近义：'+item.en):('已移到近义：'+item.en+(item.type==='word'?'（互查已同步）':''))));
+}
+synDragInit();
 function synExprConflict(w, text){
   var dm={}; synDirect(w).forEach(function(x){ dm[x.en]=1; });
   var self=synKey(w.en);
