@@ -1404,8 +1404,34 @@ body.theme-dark .exm-chip.active{ background:var(--primary); color:#fff; border-
 .word-detail-tags{ display:flex; flex-wrap:wrap; gap:6px; }
 .word-detail-deriv-list{ display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
 .word-detail-deriv-chip{ font-size:13px; background:#f3e8ff; color:var(--secondary); padding:3px 10px; border-radius:14px; }
+/* 近义词 / 近义表达模块 */
+.syn-sub-label{ font-size:12px; font-weight:700; color:var(--muted,#888); margin:10px 0 6px; }
+.syn-item{ cursor:pointer; }
+.syn-item .ph-text{ color:var(--primary); }
+.syn-item.syn-miss .ph-text{ color:var(--gray); }
+.syn-expr .ph-text{ color:var(--secondary); }
+.syn-tag{ flex:0 0 auto; font-size:11px; font-weight:600; color:var(--secondary); background:#e9fbf3; padding:0 5px; border-radius:8px; }
+.syn-actions{ display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin-top:8px; }
+.syn-actions .btn{ flex:0 0 auto; white-space:nowrap; height:30px; padding:4px 9px; font-size:12px; display:inline-flex; align-items:center; justify-content:center; margin:0; }
+.syn-stage{ font-size:12px; color:var(--gray); margin-left:auto; }
+body.theme-dark .syn-item .ph-text{ color:#a29bfe; }
+body.theme-dark .syn-expr .ph-text{ color:#7bed9f; }
+body.theme-dark .syn-tag{ background:#3d4570; color:#7bed9f; }
 .word-detail-actions{ margin-top:20px; }
 .muted{ color:var(--muted,#888); }
+/* 近义词模块补充：移动开关、潜在态、空态 */
+.syn-label-row{ display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.syn-move-switch{ font-size:12px; font-weight:600; color:var(--gray); display:inline-flex; align-items:center; gap:4px; margin-left:auto; cursor:pointer; }
+.syn-move-switch input{ accent-color:var(--primary); width:15px; height:15px; }
+.syn-move-on{ color:var(--danger); }
+.syn-chip.syn-pot .ph-text{ color:var(--secondary); }
+.syn-chip.syn-miss .ph-text{ color:var(--gray); }
+.syn-chip.syn-move-active.syn-pot .ph-text{ text-decoration:underline dotted; }
+.syn-block .phrase-list{ margin-bottom:2px; max-height:190px; overflow-y:auto; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; }
+.syn-empty{ font-size:12px; color:var(--gray); margin:2px 0 4px; }
+.syn-hint{ font-size:11.5px; color:var(--gray); line-height:1.6; margin-top:6px; }
+body.theme-dark .syn-chip.syn-pot .ph-text{ color:#7bed9f; }
+body.theme-dark .syn-chip.syn-miss .ph-text{ color:#b2bec3; }
 
 /* ===== 单词卡片喇叭按钮 ===== */
 .word-card .word-header { display:flex; justify-content:space-between; align-items:flex-start; gap:8px; }
@@ -2913,7 +2939,37 @@ function phraseKey(p){ return ((p && p.pos) || '').toLowerCase() + '|' + ((p && 
 function phrasePosLabel(p){ return (p && p.pos) ? (p.pos + '.') : ''; }
 
 function migrateData() {
+  if(!Array.isArray(DB.synonymGroups)) DB.synonymGroups = [];
+  // 近义词：直接边 + 降级记录，规范化后去重（旧存档无此字段时为空）
+  if(!Array.isArray(DB.synEdges)) DB.synEdges = [];
+  if(!Array.isArray(DB.synDemoted)) DB.synDemoted = [];
+  var _synSeenEdge = {};
+  DB.synEdges = DB.synEdges.filter(function(e){
+    if(!e || !String(e.a||'').trim() || !String(e.b||'').trim()) return false;
+    var a=String(e.a).trim().toLowerCase(), b=String(e.b).trim().toLowerCase();
+    if(a===b) return false;
+    var p=a<b?(a+'|'+b):(b+'|'+a);
+    if(_synSeenEdge[p]) return false;
+    _synSeenEdge[p]=1; e.a=(a<b?a:b); e.b=(a<b?b:a); return true;
+  });
+  var _synSeenDem = {};
+  DB.synDemoted = DB.synDemoted.filter(function(e){
+    if(!e || !String(e.a||'').trim() || !String(e.b||'').trim()) return false;
+    var a=String(e.a).trim().toLowerCase(), b=String(e.b).trim().toLowerCase();
+    if(a===b || _synSeenEdge[(a<b?a:b)+'|'+(a<b?b:a)]) return false;
+    var p=a<b?(a+'|'+b):(b+'|'+a);
+    if(_synSeenDem[p]) return false;
+    _synSeenDem[p]=1; e.a=(a<b?a:b); e.b=(a<b?b:a); return true;
+  });
   DB.words.forEach(w=>{
+    if(!Array.isArray(w.synExprs)) w.synExprs = [];
+    if(!Array.isArray(w.synPotExprs)) w.synPotExprs = [];
+    // 潜在表达：归一化、去掉与当前近义表达重复/空的项
+    w.synPotExprs = w.synPotExprs.map(function(e){
+      return { id:(e&&e.id)||genId(), text:String((typeof e==='string')?e:((e&&e.text)||'')).trim() };
+    }).filter(function(e){ return e.text && !w.synExprs.some(function(x){ return String((typeof x==='string')?x:(x&&x.text||'')).trim().toLowerCase()===e.text.toLowerCase(); }); });
+    if(!Array.isArray(w.synSeen)) w.synSeen = [];
+    if(w.synStage!=='words' && w.synStage!=='exprs') w.synStage = 'words';
     // 旧数据兼容：没有 groupIds 字段时，才用旧的 groupId 字段初始化
     if(!Array.isArray(w.groupIds)){ w.groupIds = [w.groupId || ''].filter(Boolean); }
     // 只剔除已不存在的分组，保留空数组（无分组状态）
@@ -2932,6 +2988,23 @@ function migrateData() {
       return { id: n.id || genId(), text: String(n.text||''), time: Number(n.time||Date.now()) };
     }).filter(n=>String(n.text).trim());
   });
+  // 近义词组：剔除已删词的成员、补回创建者、清掉空组与失效引用
+  DB.synonymGroups.forEach(function(g){
+    if(!Array.isArray(g.items)) g.items = [];
+    g.items = g.items.filter(function(it){
+      if(!it || !String(it.en||'').trim()) return false;
+      if(!it.wordId) return true;
+      var w = DB.words.find(function(x){ return String(x.id)===String(it.wordId); });
+      if(!w) return false;
+      it.en = w.en;
+      return true;
+    });
+    DB.words.forEach(function(w){ if(String(w.synonymGroupId||'')===String(g.id) && !g.items.some(function(it){ return it.wordId && String(it.wordId)===String(w.id); })) g.items.push({en:w.en, wordId:w.id}); });
+  });
+  DB.synonymGroups = DB.synonymGroups.filter(function(g){ return g && g.items && g.items.length > 1; });
+  var gids = {};
+  DB.synonymGroups.forEach(function(g){ gids[String(g.id)] = 1; });
+  DB.words.forEach(function(w){ if(!gids[String(w.synonymGroupId||'')]) w.synonymGroupId = ''; });
 }
 function getWordGroupIds(w){ return Array.isArray(w.groupIds) ? w.groupIds.slice() : [w.groupId]; }
 function setWordGroupIds(w, ids){ w.groupIds = Array.from(new Set(ids.filter(Boolean))); w.groupId = w.groupIds[0] || ''; }
@@ -7453,6 +7526,7 @@ function openWordDetail(id){
   currentDetailWordId = w.id;
   const body = document.getElementById('wordDetailBody');
   if(body) body.innerHTML = renderWordDetail(w);
+  try{ bindSynonymUI(body); }catch(e){}
   openModal('modalWordDetail');
   // 在线查询这个词：关掉资料浮层 → 打开查单词弹窗 → 自动代入英文并查询
   const lkBtn = document.getElementById('lookupFromDetailBtn');
@@ -7618,6 +7692,7 @@ function renderWordDetail(w){
     <button class="btn btn-outline btn-block" style="margin-top:8px; font-size:13px;" onclick="openExByMeaningPanel()">📝 根据释义补例句</button>
   </div>
   ${normalizePhrases(w.phrases).length?`<div class="word-detail-block"><div class="word-detail-label">📌 短语</div><div class="phrase-list">${normalizePhrases(w.phrases).map(ph=>`<span class="phrase-item">${phrasePosLabel(ph)?`<span class="ph-tag">${escapeHtml(phrasePosLabel(ph))}</span>`:''}<span class="ph-text">${escapeHtml(ph.text)}</span></span>`).join('')}</div></div>`:''}
+  ${renderSynBlock(w)}
   ${(w.examples||[]).length?`<div class="word-detail-block"><div class="word-detail-label">💬 例句</div>${(w.examples||[]).map(ex=>`<div class="word-detail-line">${escapeHtml(ex)}</div>`).join('')}</div>`:''}
   ${(labelHtml||affixHtml)?`<div class="word-detail-block"><div class="word-detail-label">🏷️ 标签 / 词缀</div><div class="word-detail-tags">${labelHtml}${affixHtml}</div></div>`:''}
   ${renderWordNotesHtml(w)}
@@ -9987,6 +10062,357 @@ idbGetRaw().then(function(str){
     }
   } catch(e){ console.error('IDB hydrate error', e); }
 });
+
+/* ===== 近义词 / 近义表达模块 =====
+   数据口径：
+   DB.synEdges   = [{a,b}]  单词「近义」边，用小写英文存（未收录词也能存），天然双向、不传递；
+   DB.synDemoted = [{a,b}]  被「移动」开关从近义降到潜在近义的显式记录（撤边后不会凭空消失）；
+   w.synExprs    = [{id,text}] 近义里的「表达」项；w.synPotExprs = 移过去的潜在表达；
+   w.synStage='words'|'exprs' 仅 AI 内部用：先加单个词，没得加了再加表达；
+   w.synSeen     = [] AI 已给过/已跳过、或被移走的候选，防重复。
+   UI 只有「近义」「潜在近义」两样；单词与表达在移动开关下性质一致。
+   单词的潜在近义 = 共同近义的其它成员 ∪ 显式降级记录，排除自己与已有近义。 */
+function synKey(en){ return String(en||'').trim().toLowerCase().replace(/\s+/g,' '); }
+function synPair(a,b){ a=synKey(a); b=synKey(b); return a<b?{a:a,b:b}:{a:b,b:a}; }
+function synEdges(){ if(!Array.isArray(DB.synEdges)) DB.synEdges=[]; return DB.synEdges; }
+function synDemoted(){ if(!Array.isArray(DB.synDemoted)) DB.synDemoted=[]; return DB.synDemoted; }
+function synExprs(w){ if(!Array.isArray(w.synExprs)) w.synExprs=[]; return w.synExprs; }
+function synExprText(e){ return (typeof e==='string')?e:String((e&&e.text)||''); }
+function synPotExprs(w){ if(!Array.isArray(w.synPotExprs)) w.synPotExprs=[]; return w.synPotExprs; }
+function synPotExprHas(w, text){
+  return synPotExprs(w).some(function(e){ return synKey(synExprText(e))===synKey(text); });
+}
+/* 表达的降级/升级：与单词近义共用「移动」开关性质，但不参与单词互查边 */
+function synDemoteExpr(w, text){
+  var l=synExprs(w), i=-1;
+  for(var j=0;j<l.length;j++){ if(synKey(synExprText(l[j]))===synKey(text)){ i=j; break; } }
+  if(i<0) return false;
+  var it=l[i]; l.splice(i,1);
+  var pot=synPotExprs(w), t=synExprText(it).trim();
+  if(t && !synPotExprHas(w,t)) pot.push({id:(it&&it.id)||genId(), text:t});
+  saveDBNow(); return true;
+}
+function synPromoteExpr(w, text){
+  var pot=synPotExprs(w), i=-1;
+  for(var j=0;j<pot.length;j++){ if(synKey(synExprText(pot[j]))===synKey(text)){ i=j; break; } }
+  if(i<0) return false;
+  if(synExprConflict(w,text)) return 'conflict';
+  var it=pot[i]; pot.splice(i,1);
+  var l=synExprs(w), t=synExprText(it).trim();
+  if(t && !l.some(function(e){ return synKey(synExprText(e))===synKey(t); })) l.push({id:(it&&it.id)||genId(), text:t});
+  saveDBNow(); return true;
+}
+function synSeen(w){ if(!Array.isArray(w.synSeen)) w.synSeen=[]; return w.synSeen; }
+function synSeenPush(w, txt){
+  var l=synSeen(w), k=synKey(txt);
+  if(!k || l.indexOf(k)>=0) return;
+  l.push(k); if(l.length>60) l.splice(0,l.length-60);
+}
+function synFindWord(en){ var k=synKey(en); return (DB.words||[]).find(function(x){ return synKey(x.en)===k; })||null; }
+function synHas(a,b){
+  var p=synPair(a,b);
+  return synEdges().some(function(e){ return e.a===p.a && e.b===p.b; });
+}
+function synPairOf(list,a,b){
+  var p=synPair(a,b);
+  return list.filter(function(e){ return !(e.a===p.a && e.b===p.b); });
+}
+function synDirect(w){
+  var k=synKey(w&&w.en); if(!k) return [];
+  var out=[];
+  synEdges().forEach(function(e){
+    var en=(e.a===k)?e.b:((e.b===k)?e.a:'');
+    if(!en||en===k) return;
+    if(out.some(function(x){ return x.en===en; })) return;
+    out.push({en:en, w:synFindWord(en)});
+  });
+  return out.sort(function(x,y){ return x.en<y.en?-1:(x.en>y.en?1:0); });
+}
+function synPotential(w, direct){
+  var k=synKey(w&&w.en); if(!k) return [];
+  direct=direct||synDirect(w);
+  var dm={}; direct.forEach(function(x){ dm[x.en]=1; });
+  var res={};
+  // 共现：X 是 w 的直接近义词，则 X 的其它直接近义词是 w 的潜在近义词
+  direct.forEach(function(x){
+    var wx=x.w; if(!wx) return;
+    synDirect(wx).forEach(function(y){
+      var ky=synKey(y.en);
+      if(ky===k || dm[ky]) return;
+      res[ky]={en:ky, w:y.w||synFindWord(ky)};
+    });
+  });
+  // 显式降级记录：移动开关把直接边撤掉后仍要能在潜在列表里点回来
+  synDemoted().forEach(function(e){
+    var o=(e.a===k)?e.b:((e.b===k)?e.a:'');
+    if(!o || o===k || dm[synKey(o)]) return;
+    res[synKey(o)]={en:synKey(o), w:synFindWord(o)};
+  });
+  return Object.keys(res).sort().map(function(x){ return res[x]; });
+}
+function synPosSet(w){
+  var s={};
+  ((w&&w.poses)||[]).forEach(function(p){
+    var q=String(p.pos||'').trim().replace(/\.$/,'');
+    if(q==='vt'||q==='vi') q='v';   // 动词不管及物/非及物
+    if(q) s[q]=1;
+  });
+  return Object.keys(s);
+}
+function synPosOk(w, other){
+  if(!other) return true;           // 未收录词无从校验，交给 AI 提示词约束
+  var a=synPosSet(w), b=synPosSet(other);
+  if(!a.length || !b.length) return true;
+  return a.some(function(x){ return b.indexOf(x)>=0; });  // 多词性单词有交集即可
+}
+function synAddEdge(a,b){
+  var p=synPair(a,b);
+  if(!p.a || !p.b || p.a===p.b || synHas(p.a,p.b)) return false;
+  synEdges().push({a:p.a,b:p.b});
+  DB.synDemoted=synPairOf(synDemoted(),p.a,p.b);
+  saveDBNow(); return true;
+}
+function synRemoveEdge(a,b,demote){
+  var p=synPair(a,b);
+  DB.synEdges=synPairOf(synEdges(),p.a,p.b);
+  if(demote){
+    DB.synDemoted=synPairOf(synDemoted(),p.a,p.b);
+    if(p.a && p.b && p.a!==p.b) synDemoted().push({a:p.a,b:p.b});
+  } else DB.synDemoted=synPairOf(synDemoted(),p.a,p.b);
+  saveDBNow();
+}
+function synPromote(a,b){
+  var p=synPair(a,b);
+  DB.synDemoted=synPairOf(synDemoted(),p.a,p.b);
+  saveDBNow();
+  return synAddEdge(p.a,p.b);
+}
+function synMoveOn(){ try{ return localStorage.getItem('syn_move_mode_v1')==='1'; }catch(e){ return false; } }
+function synDetailWord(){
+  var id=(typeof currentDetailWordId!=='undefined')?currentDetailWordId:null;
+  return (DB.words||[]).find(function(x){ return String(x.id)===String(id); })||null;
+}
+function synRefreshDetail(){
+  var w=synDetailWord(), body=document.getElementById('wordDetailBody');
+  if(!w || !body) return;
+  body.innerHTML=renderWordDetail(w);
+  try{ if(typeof bindPhraseLookup==='function') bindPhraseLookup(document.getElementById('modalWordDetail')); }catch(e){}
+}
+function synToast(msg){ try{ if(typeof showToast==='function'){ showToast(msg); return; } }catch(e){} try{ alert(msg); }catch(e){} }
+function synLookupEn(en){
+  try{
+    var L=document.getElementById('lkModal'), inp=document.getElementById('lkInput'), go=document.getElementById('lkGo');
+    if(L && inp && go){ L.style.display='flex'; L.classList.add('show'); inp.value=en; go.click(); }
+    else window.open('https://dict.youdao.com/result?word='+encodeURIComponent(en)+'&lang=en','_blank');
+  }catch(e){}
+}
+function synChipHtml(it, zone){
+  var move=synMoveOn(), isExpr=(it.type==='expr');
+  var cls='phrase-item syn-item syn-chip'+(zone==='potential'?' syn-pot':'')
+      +((!it.w && !isExpr)?' syn-miss':'')+(isExpr?' syn-expr':'')+(move?' syn-move-active':'');
+  var label=escapeHtml(it.en)+((!it.w && !isExpr)?' ·未收录':'');
+  return '<span class="'+cls+'" data-syn-en="'+escapeHtmlAttr(it.en)+'" data-syn-zone="'+zone+'" data-syn-type="'+(isExpr?'expr':'word')+'"'
+    +' onclick="synChipClick(this.dataset.synEn,this.dataset.synZone,this.dataset.synType)"><span class="ph-text" data-pl-bound="1">'+label+'</span></span>';
+}
+function synEmptyHtml(txt){ return '<div class="syn-empty">'+escapeHtml(txt)+'</div>'; }
+function synSortItems(a){ return a.slice().sort(function(x,y){ return x.en<y.en?-1:(x.en>y.en?1:0); }); }
+function synNearItems(w, direct){
+  direct=direct||synDirect(w);
+  var a=direct.map(function(x){ return {en:x.en, w:x.w, type:'word'}; });
+  synExprs(w).forEach(function(e){
+    var t=synExprText(e).trim(); if(t) a.push({en:t, w:null, type:'expr'});
+  });
+  return synSortItems(a);
+}
+function synLatentItems(w, pot){
+  pot=pot||synPotential(w);
+  var a=pot.map(function(x){ return {en:x.en, w:x.w, type:'word'}; });
+  synPotExprs(w).forEach(function(e){
+    var t=synExprText(e).trim(); if(t) a.push({en:t, w:null, type:'expr'});
+  });
+  return synSortItems(a);
+}
+function renderSynBlock(w){
+  var near=synNearItems(w), latent=synLatentItems(w);
+  var move=synMoveOn();
+  var html='<div class="word-detail-block syn-block" id="synBlock">';
+  html+='<div class="word-detail-label syn-label-row"><span>🔗 近义 / 潜在近义</span>'
+      +'<label class="syn-move-switch'+(move?' syn-move-on':'')+'"><input type="checkbox" id="synMoveChk" '+(move?'checked':'')+' onchange="synToggleMove(this)"> 移动</label></div>';
+  html+='<div class="syn-sub-label">近义（'+near.length+'）</div><div class="phrase-list">'
+      +(near.length?near.map(function(it){return synChipHtml(it,'direct');}).join(''):synEmptyHtml('暂无，点下面「＋ 加近义」或让 AI 补'))+'</div>';
+  html+='<div class="syn-sub-label">潜在近义（'+latent.length+'）</div><div class="phrase-list">'
+      +(latent.length?latent.map(function(it){return synChipHtml(it,'potential');}).join(''):synEmptyHtml('暂无：共同近义的其它成员，或从「近义」移过来的项会出现在这里'))+'</div>';
+  html+='<div class="syn-actions">'
+      +'<button class="btn btn-outline" onclick="synManualAdd()">＋ 加近义</button>'
+      +'<button class="btn btn-outline" onclick="synAiAdd()">✨ AI 添加一个</button></div>';
+  html+='<div class="syn-hint">单词点一下跳资料（未收录跳在线查询）；表达点一下弹出组成它的词，再点那个词才跳转。AI 每次只补 1 个，先词后表达自动切换。'
+      +(move?'「移动」已开：点近义→潜在近义，点潜在近义→近义（词性不同不会移回）。':'打开「移动」开关后，点近义会移到潜在近义，点潜在近义会移回近义。')+'</div>';
+  html+='</div>';
+  return html;
+}
+function synToggleMove(chk){
+  try{ localStorage.setItem('syn_move_mode_v1', chk&&chk.checked?'1':'0'); }catch(e){}
+  synRefreshDetail();
+}
+function synChipClick(en, zone, type){
+  var w=synDetailWord(); if(!w) return;
+  var isExpr=(type==='expr'), o=isExpr?null:synFindWord(en);
+  if(synMoveOn()){
+    if(isExpr){
+      if(zone==='direct'){
+        if(synDemoteExpr(w,en)){ synSeenPush(w,en); saveDBNow(); synToast('已移到潜在近义：'+en); }
+      }else{
+        var r=synPromoteExpr(w,en);
+        if(r==='conflict'){ synToast('「'+en+'」含已在近义行列的词，不能移回'); return; }
+        if(r) synToast('已移回近义：'+en);
+      }
+    }else{
+      if(zone==='direct'){
+        synRemoveEdge(w.en,en,true); synSeenPush(w,en); saveDBNow();
+        synToast('已移到潜在近义：'+en);
+      }else{
+        if(!synPosOk(w,o)){ synToast('词性不同，不能移为近义'); return; }
+        if(!synPromote(w.en,en)){ synToast('已经是近义了'); return; }
+        synToast('已移回近义：'+en+'（互查已同步）');
+      }
+    }
+    synRefreshDetail(); return;
+  }
+  // 非移动态：表达先弹拆词，再点弹出的词才跳资料/在线查询
+  if(isExpr){
+    try{ if(typeof openPhraseLookup==='function') openPhraseLookup(en); }catch(e){}
+    return;
+  }
+  if(o) openWordDetail(o.id); else synLookupEn(en);
+}
+function synExprConflict(w, text){
+  var dm={}; synDirect(w).forEach(function(x){ dm[x.en]=1; });
+  var self=synKey(w.en);
+  var toks=(typeof phraseTokens==='function')?phraseTokens(text):String(text).toLowerCase().split(/[^a-z']+/).filter(function(t){return t.length>1;});
+  var stem=(typeof phraseStem==='function')?phraseStem:function(t){return t;};
+  for(var i=0;i<toks.length;i++){
+    var t=toks[i], st=stem(t);
+    if(t===self || dm[t] || dm[st]) return t;
+  }
+  return '';
+}
+function synExprAdd(w, text, quiet){
+  text=String(text||'').trim().replace(/\s+/g,' ');
+  if(!text) return false;
+  var bad=synExprConflict(w,text);
+  if(bad){ if(!quiet) synToast('「'+text+'」含已在近义行列的词 '+bad+'，不添加'); return false; }
+  var l=synExprs(w);
+  if(l.some(function(e){ return synKey(synExprText(e))===synKey(text); })){ if(!quiet) synToast('该近义表达已存在'); return false; }
+  l.push({id:genId(), text:text});
+  saveDBNow(); return true;
+}
+function synManualAdd(){
+  var w=synDetailWord(); if(!w) return;
+  var v=prompt('添加近义（单个英文单词，或由多个词组成的近义表达）');
+  if(v==null) return;
+  v=String(v).trim().replace(/\s+/g,' ');
+  if(!v) return;
+  if(/\s/.test(v)){
+    if(synPotExprHas(w,v)){ synToast('已在潜在近义里，打开「移动」开关点它即可移回'); return; }
+    if(synExprAdd(w,v)){
+      if(w.synStage!=='exprs'){ w.synStage='exprs'; saveDBNow(); }
+      synToast('已添加近义表达：'+v);
+    }
+  }else{
+    var k=synKey(v);
+    if(k===synKey(w.en)){ synToast('不能把自己设为近义'); return; }
+    if(synHas(w.en,k)){ synToast('已经是近义了'); return; }
+    var o=synFindWord(k);
+    if(!synPosOk(w,o)){ synToast('词性不同，不能设为近义'); return; }
+    synAddEdge(w.en,k);
+    synToast('已添加近义：'+v+(o?'（对方资料页已同步）':'（未收录，点击可在线查询）'));
+  }
+  synRefreshDetail();
+}
+/* AI 添加：每次只加一个；words 阶段加近义词，AI 回「无」后切到 exprs 阶段加近义表达 */
+function synAiClean(txt){
+  var s=String(txt||'').trim();
+  s=s.replace(/^```[\s\S]*?```$/g,'').trim();
+  s=s.replace(/^["'`\s]+|["'`\s.,;:!?。；，]+$/g,'').trim();
+  s=s.replace(/^(?:\d+[\.、)]\s*|[-*]\s*)/,'').trim();
+  return s;
+}
+function synAiMsg(promptTxt){
+  var body=JSON.stringify({messages:[{role:'user',content:promptTxt}],temperature:0.2,max_tokens:256});
+  return window.aiFetchWorker(body,{timeout:30000}).then(function(txt){
+    var d=null; try{ d=JSON.parse(txt); }catch(e){}
+    if(d && d.choices && d.choices[0]){
+      var ch=d.choices[0];
+      return (ch.message && (ch.message.content||'')) || (ch.text||'') || '';
+    }
+    return txt||'';
+  });
+}
+function synAiAdd(){
+  var w=synDetailWord(); if(!w) return;
+  if(typeof window==='undefined' || typeof window.aiFetchWorker!=='function'){ synToast('AI 未就绪'); return; }
+  if(!(window.aiCurrentUrl && window.aiCurrentUrl())){
+    try{ openSettings(); }catch(e){}
+    synToast('请先填写 Worker 地址并保存'); return;
+  }
+  var stage=(w.synStage==='exprs')?'exprs':'words';
+  var direct=synDirect(w), dm=direct.map(function(x){return x.en;});
+  var exprs=synExprs(w).map(function(e){return synExprText(e).trim();}).filter(Boolean)
+    .concat(synPotExprs(w).map(function(e){return synExprText(e).trim();}).filter(Boolean));
+  exprs=exprs.filter(function(t,i){ return exprs.indexOf(t)===i; });
+  var seen=synSeen(w).slice();
+  var posTxt=synPosSet(w).map(function(x){return x+'.';}).join(' / ')||'未知';
+  var meaning=(w.poses||[]).map(function(p){return String(p.meaning||'');}).filter(Boolean).join('；')||'（无释义）';
+  var head='你是英语近义词助手。目标单词：'+w.en+'\n词性：'+posTxt+'；中文释义：'+meaning+'\n';
+  var p='';
+  if(stage==='words'){
+    p=head+'已有近义词：'+(dm.length?dm.join('、'):'（无）')+'\n'
+      +'已给过/已跳过的候选（不要再给）：'+(seen.length?seen.join('、'):'（无）')+'\n'
+      +'任务：只给出 1 个最贴切的「近义词」，必须是单个英文单词，不是短语；词性必须与目标词相同（动词不区分及物/非及物，vt./vi. 都算 v.）。\n'
+      +'只输出这个英文单词本身：不要解释、不要中文、不要标点、不要编号、不要 markdown、不要给目标词本身、不要给已列出的词。\n'
+      +'若确实已没有更多合适的近义词，只输出：无';
+  }else{
+    p=head+'已有近义词：'+(dm.length?dm.join('、'):'（无）')+'\n'
+      +'已有近义表达：'+(exprs.length?exprs.join('、'):'（无）')+'\n'
+      +'已给过/已跳过的表达（不要再给）：'+(seen.length?seen.join('、'):'（无）')+'\n'
+      +'任务：只给出 1 个「近义表达」：由 2~5 个英文单词组成的短语或固定表达，整体语义与目标词的某个中文义项相近。\n'
+      +'要求：不要包含目标词本身，不要包含已有近义词里的任何词，不要与已有近义表达重复，不要与已跳过的表达重复。\n'
+      +'只输出这个英文表达本身：不要解释、不要中文、不要标点、不要编号、不要 markdown。\n'
+      +'若确实已没有更多合适的近义表达，只输出：无';
+  }
+  synToast('AI 正在补一个'+(stage==='words'?'近义（词）':'近义表达')+'…');
+  synAiMsg(p).then(function(raw){
+    var out=synAiClean(raw);
+    if(!out || out==='无' || /^(none|no|n\/a|没有|无了)$/i.test(out)){
+      if(stage==='words'){
+        w.synStage='exprs'; saveDBNow();
+        synToast('单个词的近义已加完，接下来每次补一个近义表达');
+        synRefreshDetail();
+      }else synToast('近义表达已补完');
+      return;
+    }
+    synSeenPush(w,out);
+    if(stage==='words'){
+      if(/\s/.test(out)){ synToast('AI 给的是表达，本阶段只加单词，已跳过；再点一次'); return; }
+      var k=synKey(out);
+      if(k===synKey(w.en)){ synToast('AI 给了目标词本身，已跳过；再点一次'); return; }
+      if(synHas(w.en,k)){ synToast('AI 给的词已经是近义，再点一次换一个'); return; }
+      var o=synFindWord(k);
+      if(!synPosOk(w,o)){ synToast('AI 给的词词性不同，已跳过；再点一次'); return; }
+      synAddEdge(w.en,k);
+      synToast('已添加近义：'+out+(o?'（对方资料页已同步）':'（未收录，点击可在线查询）'));
+      synRefreshDetail();
+    }else{
+      if(!/\s/.test(out)){ synToast('AI 给的是单个词，本阶段只补表达，已跳过；再点一次'); return; }
+      var bad=synExprConflict(w,out);
+      if(bad){ synToast('「'+out+'」含已在近义行列的词 '+bad+'，不添加；再点一次'); return; }
+      if(!synExprAdd(w,out,true)){ synToast('该近义表达已存在，再点一次换一个'); return; }
+      synToast('已添加近义表达：'+out);
+      synRefreshDetail();
+    }
+  })['catch'](function(e){ synToast('AI 添加失败：'+(e&&e.message?e.message:'网络错误')); });
+}
+
 
 ;(function(){
   var keys = ['DB','migrateData','renderWordsGroupFilter','filterWordsByGroup','renderWords','toggleFav','refreshBatchDelBtn','renderWordDetail','getWordGroupIds','wordInGroup','setWordGroupIds','speakSingleWord','speakWordByAttr','speakAccent','saveDB','showToast','escapeHtml','escapeHtmlAttr','wordsGroupFilter','_currentGroupId','_currentDerivativeId','_searchResults','pageTitle','wordsList','currentDetailWordId'];
