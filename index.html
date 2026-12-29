@@ -2231,6 +2231,16 @@ body.theme-dark .swp-card{ background:#353b48; }
       <div style="font-size:12px; color:var(--gray); margin-top:4px;">以 https:// 开头，不要带尾斜杠、不要带 /chat/completions</div>
     </div>
     <div class="form-group">
+      <label>备用 Worker 地址（可选）</label>
+      <input type="text" id="aiProxyUrl2" placeholder="另一个可用地址，可带 /ai" autocomplete="off"
+             style="width:100%; padding:9px 10px; border:1px solid var(--border); border-radius:9px; font-size:14px; outline:none;">
+      <div style="font-size:12px; color:var(--gray); margin-top:4px;">当前地址连不上时自动切到这里并重试一次，也可手动切换</div>
+    </div>
+    <div style="display:flex; align-items:center; gap:8px; margin:2px 0 10px;">
+      <span id="aiActiveLabel" style="font-size:12px; color:var(--gray); flex:1; line-height:1.5;">当前使用：主地址</span>
+      <button class="btn btn-outline" id="aiSwitchBtn" style="flex:0 0 auto; padding:6px 12px; font-size:12px; margin:0;">🔄 切换地址</button>
+    </div>
+    <div class="form-group">
       <label>模型（可选）</label>
       <input type="text" id="aiModel" placeholder="deepseek-v4-flash" autocomplete="off"
              style="width:100%; padding:9px 10px; border:1px solid var(--border); border-radius:9px; font-size:14px; outline:none;">
@@ -9434,7 +9444,7 @@ async function cloudDownload() {
     migrateData();
     saveDBNow();
     if (Array.isArray(remote.guideNotes)) { saveGuideNotes(remote.guideNotes); if (typeof renderGuide === 'function') renderGuide(); }
-    try { if (remote.aiCfg && typeof saveCfg === 'function') { saveCfg({url: remote.aiCfg.url, model: remote.aiCfg.model}); if (typeof restoreAiCfg === 'function') restoreAiCfg(); } } catch (e) {}
+    try { if (remote.aiCfg && typeof saveCfg === 'function') { saveCfg({url: remote.aiCfg.url, model: remote.aiCfg.model, url2: remote.aiCfg.url2, active: remote.aiCfg.active}); if (typeof restoreAiCfg === 'function') restoreAiCfg(); } } catch (e) {}
     try { localStorage.removeItem('wordtool_cloud_backup'); } catch (e) {}
     renderHome();
     // 下载后立刻重画词历两个页面：停在词历页时不用来回切页才能看到还原结果
@@ -9513,7 +9523,7 @@ function importData(e) {
         migrateData();          // 与 cloudDownload 一致：补齐旧存档缺失字段（含词历 history）
         saveDBNow();
         if (Array.isArray(data.guideNotes)) { saveGuideNotes(data.guideNotes); if (typeof renderGuide === 'function') renderGuide(); }
-        try { if (data.aiCfg && typeof saveCfg === 'function') { saveCfg({url: data.aiCfg.url, model: data.aiCfg.model}); if (typeof restoreAiCfg === 'function') restoreAiCfg(); } } catch(e) {}
+        try { if (data.aiCfg && typeof saveCfg === 'function') { saveCfg({url: data.aiCfg.url, model: data.aiCfg.model, url2: data.aiCfg.url2, active: data.aiCfg.active}); if (typeof restoreAiCfg === 'function') restoreAiCfg(); } } catch(e) {}
         renderHome();
         if(typeof renderHistory === 'function') renderHistory();   // 停在词历页时同步刷新
         showToast('数据已导入');
@@ -10089,22 +10099,29 @@ idbGetRaw().then(function(str){
    只新增，不改任何原有函数；Key 只存在 Worker 环境变量里，这里只存 Worker 地址 ===== */
 (function(){
   'use strict';
-  var LS_URL='ai_proxy_url_v1', LS_MODEL='ai_model_v1', LS_OW='ai_overwrite_v1', LS_CLOUD='ai_cfg_cloud_v1';
+  var LS_URL='ai_proxy_url_v1', LS_URL2='ai_proxy_url_backup_v1', LS_ACTIVE='ai_active_url_v1',
+      LS_MODEL='ai_model_v1', LS_OW='ai_overwrite_v1', LS_CLOUD='ai_cfg_cloud_v1';
   function $(id){ return document.getElementById(id); }
   function cfg(){
     var u=''; try{ u=(localStorage.getItem(LS_URL)||'').trim(); }catch(e){}
+    var u2=''; try{ u2=(localStorage.getItem(LS_URL2)||'').trim(); }catch(e){}
+    var a=''; try{ a=(localStorage.getItem(LS_ACTIVE)||'').trim(); }catch(e){}
     var m=''; try{ m=(localStorage.getItem(LS_MODEL)||'').trim(); }catch(e){}
     var ow=false; try{ ow=localStorage.getItem(LS_OW)==='1'; }catch(e){}
-    return {url:u, model:m||'deepseek-v4-flash', overwrite:ow};
+    return {url:u, url2:u2, active:(a==='backup'?'backup':'main'), model:m||'deepseek-v4-flash', overwrite:ow};
   }
   function cloudCfg(){ var o={}; try{ o=JSON.parse(localStorage.getItem(LS_CLOUD)||'{}')||{}; }catch(e){} return o; }
   function saveCfg(o){
     try{
       var cc=cloudCfg();
       if(o.url!==undefined) cc.url=normBase(o.url);
+      if(o.url2!==undefined) cc.url2=normBase(o.url2);
+      if(o.active!==undefined) cc.active=(o.active==='backup'?'backup':'main');
       if(o.model!==undefined) cc.model=String(o.model||'').trim();
       localStorage.setItem(LS_CLOUD, JSON.stringify(cc));
       if(o.url!==undefined) localStorage.setItem(LS_URL, normBase(o.url));
+      if(o.url2!==undefined) localStorage.setItem(LS_URL2, normBase(o.url2));
+      if(o.active!==undefined) localStorage.setItem(LS_ACTIVE, (o.active==='backup'?'backup':'main'));
       if(o.model!==undefined) localStorage.setItem(LS_MODEL, o.model.trim());
       if(o.overwrite!==undefined) localStorage.setItem(LS_OW, o.overwrite?'1':'0');
     }catch(e){}
@@ -10113,6 +10130,31 @@ idbGetRaw().then(function(str){
     var s=String(u||'').trim().replace(/\/+$/,'');
     if(s && !/^https?:\/\//i.test(s)) s='https://'+s;
     return s;
+  }
+  /* ---- 双地址：当前生效地址 / 另一个地址 / 切换与状态显示 ---- */
+  function aiActiveUrl(c){
+    c=c||cfg(); var main=c.url||'', bak=c.url2||'';
+    var u=(c.active==='backup') ? bak : main;
+    return u || main || bak;
+  }
+  function aiAltUrl(c, cur){
+    c=c||cfg();
+    var alt=(cur===(c.url||'')) ? (c.url2||'') : (c.url||'');
+    return (alt && alt!==cur) ? alt : '';
+  }
+  function aiSetActive(which){
+    var w=(which==='backup'?'backup':'main');
+    try{
+      localStorage.setItem(LS_ACTIVE, w);
+      var cc=cloudCfg(); cc.active=w;
+      localStorage.setItem(LS_CLOUD, JSON.stringify(cc));
+    }catch(e){}
+    aiSyncLabel();
+  }
+  function aiSyncLabel(){
+    var l=$('aiActiveLabel'); if(!l) return;
+    var c=cfg();
+    l.textContent='当前使用：'+(c.active==='backup'?'备用地址':'主地址')+(c.url2?'':'（未设置备用）');
   }
   function tip(html, ok){
     var t=$('aiSetTip'); if(!t) return;
@@ -10132,14 +10174,17 @@ idbGetRaw().then(function(str){
     var c=cfg();
     try{ if(!c.url && !c.model) restoreAiCfg(); }catch(e){}
     if($('aiProxyUrl')) $('aiProxyUrl').value=c.url||'';
+    if($('aiProxyUrl2'))$('aiProxyUrl2').value=c.url2||'';
     if($('aiModel'))    $('aiModel').value=c.model||'';
     if($('aiOverwrite'))$('aiOverwrite').checked=!!c.overwrite;
     try{
       var cc=cloudCfg();
       if(cc.url && $('aiProxyUrl')) $('aiProxyUrl').value=cc.url;
+      if(cc.url2 && $('aiProxyUrl2')) $('aiProxyUrl2').value=cc.url2;
       if(cc.model && $('aiModel')) $('aiModel').value=cc.model;
-      if(cc.url || cc.model) saveCfg({url:cc.url, model:cc.model});
+      if(cc.url || cc.model || cc.url2) saveCfg({url:cc.url, url2:cc.url2, model:cc.model, active:cc.active});
     }catch(e){}
+    try{ aiSyncLabel(); }catch(e){}
     if($('aiSetTip'))   $('aiSetTip').style.display='none';
     if(p && !p.classList.contains('show')) p.classList.add('show');
     try{ if(typeof syncSettingsControls==='function') syncSettingsControls(); }catch(e){}
@@ -10150,21 +10195,35 @@ idbGetRaw().then(function(str){
     try{
       var c=cfg();
       if(c.url && $('aiProxyUrl') && !$('aiProxyUrl').value) $('aiProxyUrl').value=c.url;
+      if(c.url2 && $('aiProxyUrl2') && !$('aiProxyUrl2').value) $('aiProxyUrl2').value=c.url2;
       if($('aiModel') && !$('aiModel').value) $('aiModel').value=c.model||'';
+      aiSyncLabel();
     }catch(e){}
   }
   try{ if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', restoreAiCfg); else restoreAiCfg(); }catch(e){}
+  function aiFormCfg(u){
+    return {url:u, url2:normBase($('aiProxyUrl2') ? $('aiProxyUrl2').value : ''),
+            model:($('aiModel')?$('aiModel').value:''), overwrite:!!($('aiOverwrite')&&$('aiOverwrite').checked)};
+  }
   function saveSettings(){
     var u=normBase($('aiProxyUrl') ? $('aiProxyUrl').value : '');
     if(!u){ tip('请先填写 Worker 地址'); return; }
-    saveCfg({url:u, model:($('aiModel')?$('aiModel').value:''), overwrite:!!($('aiOverwrite')&&$('aiOverwrite').checked)});
-    tip('✅ 已保存：'+u, true);
+    saveCfg(aiFormCfg(u));
+    aiSyncLabel();
+    tip('✅ 已保存：'+u+($('aiProxyUrl2')&&$('aiProxyUrl2').value?'（备用：'+normBase($('aiProxyUrl2').value)+'）':''), true);
     aiToast('AI 设置已保存');
+  }
+  function switchAiAddr(){
+    var c=cfg();
+    if(!c.url2){ tip('请先在「备用 Worker 地址」填一个地址并保存', false); return; }
+    aiSetActive(c.active==='backup'?'main':'backup');
+    tip('🔄 已切换到'+(cfg().active==='backup'?'备用地址':'主地址')+'：'+aiActiveUrl(cfg()), true);
   }
   function testConn(){
     var u=normBase($('aiProxyUrl') ? $('aiProxyUrl').value : '');
     if(!u){ tip('请先填写 Worker 地址'); return; }
-    saveCfg({url:u, model:($('aiModel')?$('aiModel').value:''), overwrite:!!($('aiOverwrite')&&$('aiOverwrite').checked)});
+    saveCfg(aiFormCfg(u));
+    aiSyncLabel();
     tip('⏳ 正在请求…');
     callAI([{role:'user',content:'回复两个字：正常'}], {max_tokens:16, temperature:0}).then(function(txt){
       tip('✅ 连接成功，模型返回：'+(String(txt||'').slice(0,20)||'(空)'), true);
@@ -10173,36 +10232,68 @@ idbGetRaw().then(function(str){
     });
   }
 
-  /* ---- 调用 Worker ---- */
+  /* ---- 调用 Worker：当前地址失败时自动切到另一个地址并重试一次 ---- */
+  var _aiToastAt='';
+  function aiFetchWorker(bodyStr, opt){
+    opt=opt||{};
+    var c=cfg(), cur=aiActiveUrl(c), alt=aiAltUrl(c,cur);
+    if(!cur) return Promise.reject(new Error('尚未设置 Worker 地址，点「⚙️ AI」填写'));
+    function once(url){
+      var api = /\/ai\/?$/i.test(url) ? url : (url + '/');
+      var ctrl=(typeof AbortController!=='undefined') ? new AbortController() : null;
+      var timer=setTimeout(function(){ if(ctrl) ctrl.abort(); }, (opt.timeout||30000));
+      return fetch(api, {
+        method:'POST',
+        headers:{'Content-Type':'application/json'},
+        body:bodyStr,
+        signal: ctrl ? ctrl.signal : undefined
+      }).then(function(r){
+        return r.text().then(function(txt){
+          clearTimeout(timer);
+          var d=null; try{ d=JSON.parse(txt); }catch(e){}
+          if(!r.ok){
+            var msg=(d&&(d.error&&(d.error.message||d.error))||d.message)||txt||('HTTP '+r.status);
+            throw new Error('HTTP '+r.status+' · '+String(msg).slice(0,120));
+          }
+          if(d && d.error) throw new Error(String(d.error.message||d.error).slice(0,120));
+          return txt||'';
+        });
+      })['catch'](function(e){
+        clearTimeout(timer);
+        if(e && e.name==='AbortError') throw new Error('请求超时（30 秒）');
+        throw new Error((e && e.message) ? e.message : '网络错误');
+      });
+    }
+    function which(u){ return u===(c.url2||'') ? 'backup' : 'main'; }
+    return once(cur)['catch'](function(e1){
+      if(!alt) throw e1;
+      aiSetActive(which(alt));
+      return once(alt).then(function(txt){
+        if(_aiToastAt!==which(alt)){
+          _aiToastAt=which(alt);
+          try{ aiToast('已自动切换到'+(which(alt)==='backup'?'备用':'主')+' Worker 地址'); }catch(e){}
+        }
+        return txt;
+      })['catch'](function(e2){
+        aiSetActive(which(cur));
+        throw e2;
+      });
+    });
+  }
+  window.aiFetchWorker=aiFetchWorker;
+  window.aiCurrentUrl=function(){ return aiActiveUrl(cfg()); };
   function callAI(messages, opt){
     opt=opt||{};
     var c=cfg();
-    if(!c.url) return Promise.reject(new Error('尚未设置 Worker 地址，点「⚙️ AI」填写'));
-    var ctrl=(typeof AbortController!=='undefined') ? new AbortController() : null;
-    var timer=setTimeout(function(){ if(ctrl) ctrl.abort(); }, (opt.timeout||30000));
-    var api = /\/ai\/?$/i.test(c.url) ? c.url : (c.url + '/');
-    return fetch(api, {
-      method:'POST',
-      headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({messages:messages, temperature:(opt.temperature===undefined?0.2:opt.temperature), max_tokens:opt.max_tokens||1024}),
-      signal: ctrl ? ctrl.signal : undefined
-    }).then(function(r){
-      return r.text().then(function(txt){
-        var d=null; try{ d=JSON.parse(txt); }catch(e){}
-        if(!r.ok){
-          var msg=(d&&(d.error&&(d.error.message||d.error))||d.message)||txt||('HTTP '+r.status);
-          throw new Error('HTTP '+r.status+' · '+String(msg).slice(0,120));
-        }
-        if(d && d.error) throw new Error(String(d.error.message||d.error).slice(0,120));
-        if(d && d.choices && d.choices[0]){
-          var ch=d.choices[0];
-          return (ch.message && (ch.message.content||'')) || (ch.text||'') || '';
-        }
-        return txt||'';
-      });
-    })['catch'](function(e){
-      if(e && e.name==='AbortError') throw new Error('请求超时（30 秒）');
-      throw new Error((e && e.message) ? e.message : '网络错误');
+    if(!aiActiveUrl(c)) return Promise.reject(new Error('尚未设置 Worker 地址，点「⚙️ AI」填写'));
+    var body=JSON.stringify({messages:messages, temperature:(opt.temperature===undefined?0.2:opt.temperature), max_tokens:opt.max_tokens||1024});
+    return aiFetchWorker(body, opt).then(function(txt){
+      var d=null; try{ d=JSON.parse(txt); }catch(e){}
+      if(d && d.choices && d.choices[0]){
+        var ch=d.choices[0];
+        return (ch.message && (ch.message.content||'')) || (ch.text||'') || '';
+      }
+      return txt||'';
     });
   }
   function extractJSON(s){
@@ -10653,6 +10744,8 @@ idbGetRaw().then(function(str){
     if(sc) sc.addEventListener('click', function(ev){ ev.preventDefault(); ev.stopPropagation(); openSettings(); });
     var sv=$('aiSetSave');  if(sv) sv.addEventListener('click', saveSettings);
     var st=$('aiSetTest');  if(st) st.addEventListener('click', testConn);
+    var sw=$('aiSwitchBtn');if(sw && !sw._aiSwBound){ sw._aiSwBound=true; sw.addEventListener('click', function(ev){ ev.preventDefault(); ev.stopPropagation(); switchAiAddr(); }); }
+    try{ aiSyncLabel(); }catch(e){}
     var fb=$('aiFillBtn');  if(fb) fb.addEventListener('click', function(ev){ ev.preventDefault(); ev.stopPropagation(); doAiFill(); });
     var fb2=$('aiFillBtn2');  if(fb2 && !fb2._aiPickBound2) fb2.addEventListener('click', function(ev){ ev.preventDefault(); ev.stopPropagation(); aiFillInEditor(); });
     var fp=$('aiFillPickBtn');  if(fp && !fp._aiPickBound){ fp._aiPickBound=true; fp.addEventListener('click', function(ev){ ev.preventDefault(); ev.stopPropagation(); aiFillInEditor('pick'); }); }
@@ -10977,24 +11070,32 @@ idbGetRaw().then(function(str){
       +'只输出译文本身：不要解释、不要音标、不要词性标注、不要例句、不要引号、不要 markdown 代码块。\n'
       +'中文→英文时只给最常用的对应英文单词或短语（用于查词典）；英文→中文时给简洁准确的中文。\n'
       +'内容：'+String(q==null?'':q);
-    var ctrl=(typeof AbortController!=='undefined') ? new AbortController() : null;
-    var timer=setTimeout(function(){ if(ctrl) ctrl.abort(); },30000);
-    fetch(api,{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({messages:[{role:'user',content:prompt}],temperature:0.2,max_tokens:512}),
-      signal:ctrl?ctrl.signal:undefined})
-    .then(function(r){ return r.text().then(function(txt){
-      var d=null; try{ d=JSON.parse(txt); }catch(e){}
-      if(!r.ok) throw new Error('HTTP '+r.status);
-      if(d && d.error) throw new Error(String(d.error.message||d.error));
-      return (d&&d.choices&&d.choices[0]) ? ((d.choices[0].message&&d.choices[0].message.content)||d.choices[0].text||'') : (txt||'');
-    });})
-    .then(function(txt){
-      clearTimeout(timer);
+    var body=JSON.stringify({messages:[{role:'user',content:prompt}],temperature:0.2,max_tokens:512});
+    var p;
+    if(typeof window!=='undefined' && typeof window.aiFetchWorker==='function'){
+      p=window.aiFetchWorker(body,{timeout:30000}).then(lkAiPickText);
+    }else{
+      var ctrl=(typeof AbortController!=='undefined') ? new AbortController() : null;
+      var timer=setTimeout(function(){ if(ctrl) ctrl.abort(); },30000);
+      p=fetch(api,{method:'POST',headers:{'Content-Type':'application/json'},body:body,signal:ctrl?ctrl.signal:undefined})
+      .then(function(r){ return r.text().then(function(txt){
+        clearTimeout(timer);
+        var d=null; try{ d=JSON.parse(txt); }catch(e){}
+        if(!r.ok) throw new Error('HTTP '+r.status);
+        if(d && d.error) throw new Error(String(d.error.message||d.error));
+        return lkAiPickText(txt);
+      });})['catch'](function(e){ clearTimeout(timer); throw e; });
+    }
+    p.then(function(txt){
       var t=String(txt||'').trim().replace(/^```(?:json)?\s*/i,'').replace(/```\s*$/,'').trim();
       t=t.replace(/^["'「『]|["'」』]$/g,'').trim();
       if(t && !/^MYMEMORY WARNING/i.test(t)){ trCache[k]=t; saveTr(); cb(t); }
       else cb('');
-    })['catch'](function(e){ clearTimeout(timer); cb(''); });
+    })['catch'](function(e){ cb(''); });
+  }
+  function lkAiPickText(txt){
+    var d=null; try{ d=JSON.parse(txt); }catch(e){}
+    return (d&&d.choices&&d.choices[0]) ? ((d.choices[0].message&&d.choices[0].message.content)||d.choices[0].text||'') : (txt||'');
   }
 
   function translate(q, from, to, cb){
@@ -11405,7 +11506,13 @@ idbGetRaw().then(function(str){
 
   /* ===== 英文释义 → AI 化简成简短中文释义，写入中文释义栏 ===== */
   function lkAiCfg(){
-    var u=''; try{ u=(localStorage.getItem('ai_proxy_url_v1')||'').trim(); }catch(e){}
+    var u='';
+    try{
+      var a=(localStorage.getItem('ai_active_url_v1')||'').trim();
+      var k=(a==='backup')?'ai_proxy_url_backup_v1':'ai_proxy_url_v1';
+      u=(localStorage.getItem(k)||'').trim();
+      if(!u) u=(localStorage.getItem(k==='ai_proxy_url_v1'?'ai_proxy_url_backup_v1':'ai_proxy_url_v1')||'').trim();
+    }catch(e){}
     if(u && !/^https?:\/\//i.test(u)) u='https://'+u;
     return String(u||'').replace(/\/+$/,'');
   }
@@ -11494,19 +11601,23 @@ idbGetRaw().then(function(str){
       +'每组只输出一条，数量与顺序必须与输入分组完全一致；pos 用该组标注的词性（标注「未知」时自己判断，只能从 n. / v. / adj. / adv. / prep. / conj. / pron. / num. / art. / int. / abbr. 里选，不确定留空字符串）。\n'
       +'只输出 JSON：{"items":[{"pos":"n.","cn":"简短中文"},{"pos":"v.","cn":"简短中文"}]}，不要解释、不要 markdown 代码块。\n'
       +'单词：'+(word||'')+'\n'+groupText;
-    var ctrl=(typeof AbortController!=='undefined') ? new AbortController() : null;
-    var timer=setTimeout(function(){ if(ctrl) ctrl.abort(); },30000);
-    fetch(api,{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({messages:[{role:'user',content:prompt}],temperature:0.2,max_tokens:512}),
-      signal:ctrl?ctrl.signal:undefined})
-    .then(function(r){ return r.text().then(function(txt){
-      var d=null; try{ d=JSON.parse(txt); }catch(e){}
-      if(!r.ok){ var m=(d&&(d.error&&(d.error.message||d.error))||d.message)||txt||('HTTP '+r.status); throw new Error('HTTP '+r.status+' · '+String(m).slice(0,100)); }
-      if(d && d.error) throw new Error(String(d.error.message||d.error).slice(0,100));
-      return (d&&d.choices&&d.choices[0]) ? ((d.choices[0].message&&d.choices[0].message.content)||d.choices[0].text||'') : (txt||'');
-    });})
-    .then(function(txt){
-      clearTimeout(timer);
+    var body=JSON.stringify({messages:[{role:'user',content:prompt}],temperature:0.2,max_tokens:512});
+    var p;
+    if(typeof window!=='undefined' && typeof window.aiFetchWorker==='function'){
+      p=window.aiFetchWorker(body,{timeout:30000}).then(lkAiPickText);
+    }else{
+      var ctrl=(typeof AbortController!=='undefined') ? new AbortController() : null;
+      var timer=setTimeout(function(){ if(ctrl) ctrl.abort(); },30000);
+      p=fetch(api,{method:'POST',headers:{'Content-Type':'application/json'},body:body,signal:ctrl?ctrl.signal:undefined})
+      .then(function(r){ return r.text().then(function(txt){
+        clearTimeout(timer);
+        var d=null; try{ d=JSON.parse(txt); }catch(e){}
+        if(!r.ok){ var m=(d&&(d.error&&(d.error.message||d.error))||d.message)||txt||('HTTP '+r.status); throw new Error('HTTP '+r.status+' · '+String(m).slice(0,100)); }
+        if(d && d.error) throw new Error(String(d.error.message||d.error).slice(0,100));
+        return lkAiPickText(txt);
+      });})['catch'](function(e){ clearTimeout(timer); throw e; });
+    }
+    p.then(function(txt){
       var o=lkParseObj(txt), arr=null;
       if(o && Object.prototype.toString.call(o.items)==='[object Array]') arr=o.items;
       else if(o && o.cn!==undefined) arr=[o];   // 兼容旧版单条返回
@@ -11523,7 +11634,6 @@ idbGetRaw().then(function(str){
       if(!items.length) throw new Error('AI 未返回可写入的中文释义');
       cb(null, items);
     })['catch'](function(e){
-      clearTimeout(timer);
       cb(new Error((e&&e.name==='AbortError') ? '请求超时（30 秒）' : ((e&&e.message)||'网络错误')));
     });
   }
