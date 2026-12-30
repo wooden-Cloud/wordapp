@@ -239,6 +239,8 @@ body.theme-dark .si-multi-row{ border-bottom-color:#4a5260; }
 }
 .word-card .word-header { display:flex; justify-content:space-between; align-items:flex-start; gap:6px; }
 .word-card .word-en { font-size:18px; font-weight:700; color:var(--dark); }
+/* 待编辑态：单词名字体灰色（普通列表与方格布局通用） */
+.word-card.pending-edit .word-en { color:var(--gray); }
 /* 收藏按钮：独立字段，与分组体系解耦（伪分组） */
 .word-fav-btn{
 flex:0 0 auto; width:32px; height:32px; border:none; border-radius:50%;
@@ -1404,6 +1406,23 @@ body.theme-dark .exm-chip.active{ background:var(--primary); color:#fff; border-
 .word-detail-tags{ display:flex; flex-wrap:wrap; gap:6px; }
 .word-detail-deriv-list{ display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
 .word-detail-deriv-chip{ font-size:13px; background:#f3e8ff; color:var(--secondary); padding:3px 10px; border-radius:14px; }
+/* 资料页所属派生词组：可点击弹出组内单词 */
+.word-detail-deriv-chip.deriv-jumpable{ cursor:pointer; border:1px solid rgba(114,9,183,.25); }
+.word-detail-deriv-chip.deriv-jumpable:active{ transform:scale(.94); }
+/* 派生词组查看弹层：单词 + 中文释义 */
+.dgv-item{ display:flex; align-items:center; justify-content:space-between; gap:8px;
+  padding:9px 10px; border:1px solid var(--border); border-radius:9px; margin-bottom:6px;
+  background:var(--light-gray); cursor:pointer; }
+.dgv-item:active{ background:#eef2ff; }
+.dgv-en{ font-weight:600; font-size:14px; color:var(--dark); flex:0 0 auto; max-width:48%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.dgv-cn{ font-size:12px; color:var(--gray); text-align:right; flex:1 1 auto; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.dgv-item.dgv-pending .dgv-en{ color:var(--gray); }
+/* 选词组名弹层：单词行 */
+.dnp-item{ display:flex; align-items:center; gap:8px; padding:9px 10px; border:1px solid var(--border);
+  border-radius:9px; margin-bottom:6px; background:var(--light-gray); cursor:pointer; }
+.dnp-item:active{ background:#eef2ff; }
+.dnp-item .dnp-en{ font-weight:600; color:var(--dark); flex:0 0 auto; }
+.dnp-item .dnp-cn{ font-size:12px; color:var(--gray); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 /* 近义词 / 近义表达模块 */
 .syn-sub-label{ font-size:12px; font-weight:700; color:var(--muted,#888); margin:10px 0 6px; }
 .syn-item{ cursor:pointer; }
@@ -1711,7 +1730,7 @@ body.theme-dark .phrase-lookup-close{ color:#b2bec3; }
         <span class="section-title">🌿 派生词</span>
         <span class="section-actions" onclick="event.stopPropagation()">
           <button id="derivGridBtn" onclick="toggleDerivGrid()" title="网格布局：4 列，只显示名称">▦</button>
-          <button class="btn btn-outline btn-sm" onclick="openModal('modalAddDerivative')">+ 新建派生词组</button>
+          <button class="btn btn-outline btn-sm" onclick="openDerivNamePick('new')">+ 新建派生词组</button>
         </span>
         <span class="section-arrow" id="arrow-secDerivative">▾</span>
       </div>
@@ -2376,16 +2395,28 @@ body.theme-dark .swp-card{ background:#353b48; }
   </div>
 </div>
 
-<!-- 模态框：新建派生词组 -->
-<div class="modal-overlay" id="modalAddDerivative">
+<!-- 模态框：从词库选词作为派生词组名称（新建/编辑共用） -->
+<div class="modal-overlay" id="modalDerivNamePick">
   <div class="modal-content">
-    <button class="modal-close" onclick="closeModal('modalAddDerivative')">✕</button>
-    <div class="modal-title">新建派生词组</div>
-    <div class="form-group">
-      <label>词组名称</label>
-      <input type="text" id="newDerivativeName" placeholder="如：port 系列、spect 系列...">
+    <button class="modal-close" onclick="closeModal('modalDerivNamePick')">✕</button>
+    <div class="modal-title" id="derivNamePickTitle">选词新建派生词组</div>
+    <div style="font-size:12px;color:var(--gray);margin-bottom:8px;">输入英文（或中文释义）搜索词库，点选一个单词：它将作为词组名称，并成为该组第一个单词。</div>
+    <div class="search-input-wrap" style="margin-bottom:10px;">
+      <span>🔍</span>
+      <input type="text" id="derivNamePickSearch" placeholder="搜索词库中的英文单词..." oninput="renderDerivNamePick()" autocomplete="off">
     </div>
-    <button class="btn btn-primary btn-block" onclick="addDerivativeGroup()">创建</button>
+    <div class="select-list" id="derivNamePickList"></div>
+    <div style="font-size:12px;color:var(--gray);margin-top:8px;" id="derivNamePickTip"></div>
+  </div>
+</div>
+
+<!-- 模态框：查看派生词组内的单词（从单词资料页进入；层级高于资料页，避免被盖住） -->
+<div class="modal-overlay" id="modalDerivGroupView" style="z-index:210;">
+  <div class="modal-content">
+    <button class="modal-close" onclick="closeModal('modalDerivGroupView')">✕</button>
+    <div class="modal-title" id="derivGroupViewTitle">派生词组</div>
+    <div style="font-size:12px;color:var(--gray);margin-bottom:8px;">点击某个单词可进入它的资料页</div>
+    <div class="select-list" id="derivGroupViewList"></div>
   </div>
 </div>
 
@@ -3097,6 +3128,8 @@ function migrateData() {
   var gids = {};
   DB.synonymGroups.forEach(function(g){ gids[String(g.id)] = 1; });
   DB.words.forEach(function(w){ if(!gids[String(w.synonymGroupId||'')]) w.synonymGroupId = ''; });
+  // 派生词组归属以 wordIds 为准，顺手校正历史残留的 derivativeGroupId
+  try{ syncDerivWordLinks(); }catch(e){}
 }
 function getWordGroupIds(w){ return Array.isArray(w.groupIds) ? w.groupIds.slice() : [w.groupId]; }
 function setWordGroupIds(w, ids){ w.groupIds = Array.from(new Set(ids.filter(Boolean))); w.groupId = w.groupIds[0] || ''; }
@@ -5722,6 +5755,8 @@ function restoreWordToForm(w){
   document.getElementById('wordExamples').value = (w.examples||[]).join('\n');
   document.getElementById('wordNotes').value = (w.notes||[]).map(n=>n.text).join('\n');
   document.getElementById('posList').innerHTML='';
+  // 待编辑态词没有词性块：编辑时补一个空块，方便直接补释义
+  if(!(w.poses||[]).length) addPosBlock();
   (w.poses||[]).forEach(p=>{
     addPosBlock();
     const blocks = document.querySelectorAll('.pos-block');
@@ -5754,6 +5789,8 @@ function restoreDraftToForm(draft){
   document.getElementById('wordExamples').value = (draft.examples||[]).join('\n');
   document.getElementById('wordNotes').value = (draft.notes||[]).map(n=>String(n.text!=null?n.text:n)).join('\n');
   document.getElementById('posList').innerHTML='';
+  // 待编辑态草稿没有词性块：恢复时补一个空块，否则「+ 添加词性」之前无从填写
+  if(!(draft.poses||[]).length) addPosBlock();
   (draft.poses||[]).forEach(p=>{
     addPosBlock();
     const blocks = document.querySelectorAll('.pos-block');
@@ -6029,6 +6066,7 @@ function renderDerivatives() {
       <div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap;">
         <button class="btn btn-sm btn-outline" onclick="event.stopPropagation();openDerivativeWordSelect('${dg.id}')">+ 添加单词</button>
         <button class="btn btn-sm btn-edit" onclick="event.stopPropagation();editDerivative('${dg.id}')">✏️ 编辑</button>
+        <button class="btn btn-sm btn-outline" onclick="event.stopPropagation();aiFillDerivative('${dg.id}')">✨ AI 补充</button>
         <button class="btn btn-sm btn-outline" onclick="event.stopPropagation();openDerivativeRemove('${dg.id}')" ${words.length===0?'disabled style="opacity:0.4;"':''}>➖ 移出单词</button>
         <button class="btn btn-sm btn-danger" onclick="event.stopPropagation();delDerivative('${dg.id}')">删除</button>
       </div>
@@ -6304,16 +6342,9 @@ function editAffix(id) {
   saveDB(); renderAffixes(); renderAffixSearch(); renderHome(); showToast('词缀已修改');
 }
 function editDerivative(id) {
-  const dg = DB.derivatives.find(x=>x.id===id);
-  if(!dg) return;
-  const v = prompt('修改派生词组名称', dg.name);
-  if(v===null) return;
-  const nv = v.trim();
-  if(!nv){ showToast('名称不能为空'); return; }
-  if(nv===dg.name){ return; }
-  if(DB.derivatives.some(x=>x.id!==id && x.name===nv)){ showToast('已存在同名派生词组'); return; }
-  dg.name = nv;
-  saveDB(); renderDerivatives(); renderHome(); showToast('派生词组已修改');
+  // 编辑名称与新建同理：从词库选词，选中的词成为组名并移到组内第一个
+  if(!DB.derivatives.some(x=>String(x.id)===String(id))) return;
+  openDerivNamePick('edit', id);
 }
 function delLabel(id) {
   if(!confirm('确定删除该标签吗？')) return;
@@ -6405,17 +6436,168 @@ function filterAffixCheckboxes() {
 }
 
 // ========== 派生词操作 ==========
-function addDerivativeGroup() {
-  const name = document.getElementById('newDerivativeName').value.trim();
-  if(!name){ showToast('请输入派生词组名称'); return; }
-  DB.derivatives.push({id:genId(), name, wordIds:[]});
-  saveDB(); closeModal('modalAddDerivative');
-  document.getElementById('newDerivativeName').value='';
-  renderHome(); showToast('派生词组已创建');
+/* 同步单词上的 derivativeGroupId：以派生词组的 wordIds 为准（历史字段只有读取、没有写入） */
+function syncDerivWordLinks(){
+  (DB.words||[]).forEach(function(w){
+    var hit=null;
+    (DB.derivatives||[]).forEach(function(dg){
+      if((dg.wordIds||[]).some(function(x){ return String(x)===String(w.id); })) hit=dg;
+    });
+    if(hit) w.derivativeGroupId=hit.id; else delete w.derivativeGroupId;
+  });
+}
+/* 选词组名弹层（英文搜索引擎）：新建 / 编辑共用 */
+function openDerivNamePick(mode, id){
+  window._derivNameMode = (mode==='edit') ? 'edit' : 'new';
+  window._derivNameId = id || '';
+  var t=document.getElementById('derivNamePickTitle');
+  if(t) t.textContent = (mode==='edit') ? '改派生词组名称（从词库选词）' : '选词新建派生词组';
+  var inp=document.getElementById('derivNamePickSearch'); if(inp) inp.value='';
+  openModal('modalDerivNamePick');
+  renderDerivNamePick();
+}
+function renderDerivNamePick(){
+  var box=document.getElementById('derivNamePickList'), tip=document.getElementById('derivNamePickTip');
+  if(!box) return;
+  var kw=String((document.getElementById('derivNamePickSearch')||{}).value||'').trim().toLowerCase();
+  var ws=(DB.words||[]).filter(function(w){
+    if(!kw) return true;
+    return String(w.en||'').toLowerCase().indexOf(kw)>=0
+      || (w.poses||[]).some(function(p){ return String(p.meaning||'').toLowerCase().indexOf(kw)>=0; });
+  });
+  var shown=ws.slice(0, BATCH_MAX);
+  box.innerHTML=shown.map(function(w){
+    var cn=(w.poses||[]).map(function(p){ return escapeHtml(p.meaning||''); }).join('；');
+    return '<div class="dnp-item" onclick="derivNameChoose(\''+escapeHtmlAttr(w.id)+'\')">'
+      +'<span class="dnp-en">'+escapeHtml(w.en)+'</span><span class="dnp-cn">'+cn+'</span></div>';
+  }).join('') || '<div class="empty-state">词库里没有匹配的单词</div>';
+  if(tip) tip.textContent = kw
+    ? ('词库中匹配 '+ws.length+' 个'+(ws.length>BATCH_MAX?'，先显示前 '+BATCH_MAX+' 个':'')+'；可继续缩小关键词')
+    : ('词库共 '+(DB.words||[]).length+' 个单词，输入英文即可筛选');
+}
+function derivNameChoose(wid){
+  var w=(DB.words||[]).find(function(x){ return String(x.id)===String(wid); });
+  if(!w){ showToast('该单词不存在'); return; }
+  var name=String(w.en||'').trim();
+  if(!name){ showToast('该单词英文为空'); return; }
+  var mode=window._derivNameMode||'new', id=window._derivNameId;
+  if((DB.derivatives||[]).some(function(dg){ return String(dg.name)===name && String(dg.id)!==String(id); })){
+    showToast('已存在同名派生词组'); return;
+  }
+  if(mode==='edit'){
+    var dg=(DB.derivatives||[]).find(function(x){ return String(x.id)===String(id); });
+    if(!dg){ showToast('该派生词组不存在'); return; }
+    dg.name=name;
+    dg.wordIds=(dg.wordIds||[]).filter(function(x){ return String(x)!==String(w.id); });
+    dg.wordIds.unshift(w.id);
+    syncDerivWordLinks();
+    saveDB(); closeModal('modalDerivNamePick'); renderHome();
+    showToast('派生词组已修改：'+name+'（'+w.en+' 已置为组内第一个）');
+  }else{
+    var nid=genId();
+    DB.derivatives.push({id:nid, name:name, wordIds:[w.id]});
+    syncDerivWordLinks();
+    saveDB(); closeModal('modalDerivNamePick'); renderHome();
+    showToast('派生词组已创建：'+name);
+  }
+}
+/* 资料页：点所属派生词组 → 弹出组内单词及中文，再点词进资料 */
+function openDerivGroupView(id){
+  var dg=(DB.derivatives||[]).find(function(x){ return String(x.id)===String(id); });
+  if(!dg){ showToast('该派生词组不存在'); return; }
+  var t=document.getElementById('derivGroupViewTitle');
+  if(t) t.textContent='🌿 '+dg.name;
+  var box=document.getElementById('derivGroupViewList');
+  if(box){
+    var ws=(dg.wordIds||[]).map(function(x){
+      return (DB.words||[]).find(function(w){ return String(w.id)===String(x); });
+    }).filter(Boolean);
+    box.innerHTML=ws.map(function(w){
+      var cn=(w.poses||[]).map(function(p){ return escapeHtml(p.meaning||''); }).join('；');
+      return '<div class="dgv-item'+(w.pendingEdit?' dgv-pending':'')+'" onclick="derivViewWord(\''+escapeHtmlAttr(w.id)+'\')">'
+        +'<span class="dgv-en">'+escapeHtml(w.en)+'</span><span class="dgv-cn">'+(cn||'（待编辑态 · 暂无释义）')+'</span></div>';
+    }).join('') || '<div class="empty-state">该组暂无单词</div>';
+  }
+  openModal('modalDerivGroupView');
+}
+function derivViewWord(id){
+  closeModal('modalDerivGroupView');
+  openWordDetail(id);
+}
+/* AI 补充：与组名同词根/词族的派生词；词库没有的先建待编辑态 */
+var _derivAiBusy=false;
+function derivAiParse(raw, title, have){
+  var ban={}; [title].concat(have||[]).forEach(function(x){ ban[String(x).toLowerCase()]=1; });
+  var out=[];
+  String(raw||'').replace(/```[a-z]*\s*/gi,'').split(/[\n,，、;；]+/).forEach(function(line){
+    var line2=String(line||'').trim().replace(/^[\d\.\-\*•\s]+/,'').trim();
+    if(/\s/.test(line2)) return;   // 多词行（短语/解释）整行丢弃，不取其中某个词
+    var t=line2.replace(/[^A-Za-z'’\-].*$/,'').trim().toLowerCase();
+    if(!/^[a-z][a-z'’\-]*$/.test(t)) return;
+    if(ban[t] || out.indexOf(t)>=0) return;
+    out.push(t);
+  });
+  return out.slice(0,5);
+}
+function derivEnsureWord(en){
+  var hit=(typeof findWordByEn==='function') ? findWordByEn(en)
+    : (DB.words||[]).find(function(w){ return String(w.en||'').toLowerCase()===String(en).toLowerCase(); });
+  if(hit) return {w:hit, created:false};
+  var nw={id:genId(), groupId:'', groupIds:[], en:en, phonetic:'', poses:[], phrases:[], examples:[],
+    labels:[], affixes:[], forgetCount:0, studyCount:0, notes:[], tHist:Date.now(),
+    pendingEdit:true, fc:{cn2en:0,en2cn:0}};
+  DB.words.push(nw);
+  return {w:nw, created:true};
+}
+function aiFillDerivative(id){
+  if(_derivAiBusy) return;
+  var dg=(DB.derivatives||[]).find(function(x){ return String(x.id)===String(id); });
+  if(!dg){ showToast('该派生词组不存在'); return; }
+  if(typeof window.aiFetchWorker!=='function' || !(window.aiCurrentUrl && window.aiCurrentUrl())){
+    showToast('请先填写 Worker 地址并保存'); return;
+  }
+  var title=String(dg.name||'').trim();
+  var have=(dg.wordIds||[]).map(function(x){
+    var w=(DB.words||[]).find(function(y){ return String(y.id)===String(x); });
+    return w?String(w.en||''):'';
+  }).filter(Boolean);
+  var prompt='你是英语派生词/词族助手。派生词组标题（目标词）：'+title+'\n'
+    +'组内已有单词：'+(have.length?have.join('、'):'（无）')+'\n'
+    +'任务：给出最多 5 个与「'+title+'」同一词根/词族相关的其它英文单词（派生词、同源词、词形变化都算；'
+    +'例如 literature 可给 litterateur、literally、literary、literacy；angry 可给 anger、angrily）。\n'
+    +'要求：每行只输出一个英文单词，小写，单个单词（不是短语）；不要给目标词本身，不要给上面已有单词，彼此不重复；'
+    +'不要编号、不要解释、不要中文、不要标点、不要 markdown。\n'
+    +'若确实没有更多相关词，只输出：无';
+  _derivAiBusy=true;
+  showToast('AI 正在补充「'+title+'」的派生词…');
+  var body=JSON.stringify({messages:[{role:'user',content:prompt}], temperature:0.2, max_tokens:256});
+  return window.aiFetchWorker(body,{timeout:30000}).then(function(txt){
+    var d=null; try{ d=JSON.parse(txt); }catch(e){}
+    var raw=(d&&d.choices&&d.choices[0])
+      ? ((d.choices[0].message&&d.choices[0].message.content)||d.choices[0].text||'') : (txt||'');
+    var list=derivAiParse(raw, title, have);
+    if(!list.length){ showToast('AI 没给出可补充的新派生词'); return; }
+    var added=0, pend=0;
+    list.forEach(function(en){
+      var r=derivEnsureWord(en);
+      if(!r.w || (dg.wordIds||[]).some(function(x){ return String(x)===String(r.w.id); })) return;
+      dg.wordIds.push(r.w.id);
+      if(r.created) pend++;
+      added++;
+    });
+    if(!added){ showToast('AI 给出的词都已在组内'); return; }
+    syncDerivWordLinks();
+    saveDB(); renderHome();
+    if(typeof renderWords==='function') renderWords();
+    showToast('已补充 '+added+' 个派生词'+(pend?('（其中 '+pend+' 个为待编辑态）'):''));
+  })['catch'](function(e){
+    showToast('AI 补充失败：'+((e&&e.message)||'网络错误'));
+  })['then'](function(){ _derivAiBusy=false; });
 }
 function delDerivative(id) {
   if(!confirm('确定删除该派生词组吗？')) return;
-  DB.derivatives = DB.derivatives.filter(d=>d.id!==id);
+  DB.derivatives = DB.derivatives.filter(d=>String(d.id)!==String(id));
+  syncDerivWordLinks();
   saveDB(); renderHome(); showToast('派生词组已删除');
 }
 // ========== 将已有单词调入分组 ==========
@@ -6648,6 +6830,7 @@ function confirmRemoveFromDerivative() {
   if(removeIds.length===0){ showToast('没有单词被移出'); return; }
   // 仅移除关联，不删除单词本身
   dg.wordIds = dg.wordIds.filter(id=>window._removeDerivativeKeep.has(id));
+  syncDerivWordLinks();
   saveDB();
   closeModal('modalRemoveDerivativeWords');
   renderHome();
@@ -6783,6 +6966,7 @@ function confirmAddToDerivative() {
   const allCbs = document.querySelectorAll('.deriv-word-cb');
   group.wordIds = [];
   allCbs.forEach(cb=>{ if(cb.checked) group.wordIds.push(cb.value); });
+  syncDerivWordLinks();
   saveDB(); closeModal('modalSelectDerivativeWords'); renderHome(); showToast('已更新派生词');
 }
 function viewDerivative(id) {
@@ -6886,6 +7070,7 @@ function refreshGroupSelect() {
 // ========== 保存单词 ==========
 function saveWord() {
   const wasEdit = !!currentEditWordId;   // 保存前是否为编辑模式（closeModal 会复位编辑态）
+  let justLeftPending = false;           // 本次保存是否让某个词脱离待编辑态（需立刻重绘单词页）
   const sel = document.getElementById('wordGroup');
   const noGroupPicked = [...sel.selectedOptions].some(o=>o.value==='');
   const selectedGroupIds = [...sel.selectedOptions].map(o=>o.value).filter(Boolean);
@@ -6926,7 +7111,6 @@ function saveWord() {
     }
     poses.push({pos, meaning, inflection:infl});
   });
-  if(poses.length===0){ showToast('请至少添加一个词性和释义'); return; }
   // 标签
   const labels = [...document.querySelectorAll('.label-cb:checked')].map(cb=>cb.value);
   // 词缀
@@ -6956,6 +7140,12 @@ function saveWord() {
     return { id:genId(), text:t, time:Date.now() };
   });
 
+  // 待编辑态：填了英文、选了无分组、且除派生词外其它资料全空时，允许先占位添加
+  const isPendingEdit = poses.length===0 && !phonetic && labels.length===0 && affixes.length===0
+    && phrases.length===0 && examples.length===0 && notesNow.length===0
+    && (noGroupPicked || selectedGroupIds.length===0);
+  if(poses.length===0 && !isPendingEdit){ showToast('请至少添加一个词性和释义'); return; }
+
   // 跨分组同一英文共享进度：先按英文查全局
   const exist = findWordByEn(en);
 
@@ -6968,6 +7158,10 @@ function saveWord() {
     const finalIds = noGroupPicked ? [] : (selectedGroupIds.length>0 ? selectedGroupIds : getWordGroupIds(w));
     addWordToGroups(w, finalIds);
     Object.assign(w,{en, poses, phrases, examples, labels, affixes});
+    // 待编辑态：资料补齐后自动恢复正常态，并立刻重绘单词页（卡片灰字/点击态同步失效）
+    if(w.pendingEdit && (poses.length || phonetic || phrases.length || examples.length || notesNow.length || labels.length || affixes.length)){
+      delete w.pendingEdit; justLeftPending = true;
+    }
     if(phonetic){ if(!String(w.phonetic||'').trim()) w.phonetic = phonetic; } else { w.phonetic = ''; }
     // 备注：追加本次新增的，不覆盖旧备注
     if(notesNow.length>0){
@@ -6982,6 +7176,10 @@ function saveWord() {
       const merged = mergePasteIntoWord(exist, { pos: p.pos, cn: p.meaning, infl: p.inflection });
       if(merged) mergeCount++;
     });
+    // 在线查询回填同一英文时，资料补齐后自动脱离待编辑态，并立刻重绘单词页
+    if(exist.pendingEdit && (poses.length || phonetic || phrases.length || examples.length || notesNow.length || labels.length || affixes.length)){
+      delete exist.pendingEdit; justLeftPending = true;
+    }
     saveDB();
     if(mergeCount > 0){
       showToast(`已并入「${en}」：补充了 ${mergeCount} 个释义/词性/变式`);
@@ -6994,15 +7192,21 @@ function saveWord() {
     if(appendDedupeArr(exist.phrases, phrases)) mergeCount++;
     if(appendDedupeArr(exist.examples, examples)) mergeCount++;
     if(appendDedupeNotes(exist.notes, notesNow)) mergeCount++;
-    closeModal('modalAddWord'); renderHome(); clearDraft(); return;
+    closeModal('modalAddWord'); renderHome();
+    if(justLeftPending && typeof renderWords==='function') renderWords();
+    clearDraft(); return;
   } else {
     const nw = {id:genId(), groupId, groupIds:selectedGroupIds, en, phonetic, poses, phrases, examples, labels, affixes, forgetCount:0,
       studyCount:0,
       notes: notesNow.length? notesNow : [],
       tHist: Date.now()
-      };    DB.words.push(nw);
+      };
+    if(isPendingEdit) nw.pendingEdit = true;
+    DB.words.push(nw);
   }
   saveDB(); closeModal('modalAddWord'); renderHome();
+  // 编辑态刚脱离待编辑态：立刻重绘单词页，避免旧卡片仍拦截点击
+  if(justLeftPending && typeof renderWords==='function') renderWords();
   // 编辑单词保存成功后自动清空编辑界面（含词性块、短语、分组/标签/词缀、草稿提示与标题）
   if(wasEdit){ try{ if(typeof clearWordForm==='function') clearWordForm(); }catch(e){} }
   clearDraft();  // 保存成功，清除草稿
@@ -7127,6 +7331,7 @@ function multiDeleteWords(){
       DB.words = DB.words.filter(w=>!ids.includes(String(w.id)));
       DB.derivatives.forEach(dg=>{ dg.wordIds = dg.wordIds.filter(id=>!ids.includes(String(id))); });
       DB.derivatives = DB.derivatives.filter(dg=>dg.wordIds.length>0);
+      syncDerivWordLinks();
       saveDB();
     }
     // 交集态：移出分册或彻底删除后，同步刷新结果，避免已不属于该视图的词残留
@@ -7303,7 +7508,9 @@ function renderWords() {
     words = words.slice().sort(()=>Math.random()-0.5);
   }else if(order==='levelAsc' || order==='levelDesc'){
     // 主序：背诵次数；次序：A→Z 字典序（保证同次数时顺序稳定、可预期）
+    // 熟练度「由低到高」时，待编辑态永远先于普通态（不受背诵次数影响）；由高到低不受影响
     words = words.slice().sort((a,b)=>{
+      if(order==='levelAsc' && !!a.pendingEdit !== !!b.pendingEdit) return a.pendingEdit ? -1 : 1;
       const ca = Number(getWordStudyCount(a)) || 0, cb = Number(getWordStudyCount(b)) || 0;
       if(ca !== cb) return order==='levelAsc' ? (ca - cb) : (cb - ca);
       return String(a.en||'').localeCompare(String(b.en||''),'zh-Hans-CN-u-co-dict');
@@ -7347,6 +7554,20 @@ function buildWordPagerHtml(total, start){
 }
 
 // 只把「当前页」卡片挂进 DOM（大词库不再一次渲染几万个节点）
+/* 待编辑态：打开在线查询并自动代入该词（供单词页按钮与方格点击调用） */
+function lookupWordOnline(id){
+  var w = (DB.words||[]).find(function(x){ return x.id===id; });
+  if(!w) return;
+  var en = String(w.en||'').trim();
+  if(!en) return;
+  try{
+    var m=document.getElementById('lkModal'), inp=document.getElementById('lkInput'), go=document.getElementById('lkGo');
+    if(m && inp && go){ m.style.display='flex'; m.classList.add('show'); inp.value=en; go.click(); }
+    else if(typeof synLookupEn==='function') synLookupEn(en);
+  }catch(e){}
+}
+window.lookupWordOnline=lookupWordOnline;
+
 function renderWordList(){
   var container = document.getElementById('wordsList');
   if(!container) return;
@@ -7377,7 +7598,7 @@ function renderWordList(){
     const posHtml = (w.poses||[]).map(p=>`<div class="word-meaning"><span class="pos">${escapeHtml(displayPosLabel(p))}</span> ${escapeHtml(p.meaning||'')}</div>`).join('');
     const phraseHtml = normalizePhrases(w.phrases).map(ph=>`<div class="word-phrase">📌 ${phrasePosLabel(ph)?`<b class="pos">${escapeHtml(phrasePosLabel(ph))}</b> `:''}${escapeHtml(ph.text)}</div>`).join('');
     const exampleHtml = (w.examples||[]).map(ex=>`<div class="word-example">💬 ${escapeHtml(ex)}</div>`).join('');
-    return `<div class="word-card ${selected?'sel':''}" data-id="${w.id}" data-lv="${getWordLevel(w)}">
+    return `<div class="word-card ${selected?'sel':''}${w.pendingEdit?' pending-edit':''}" data-id="${w.id}" data-lv="${getWordLevel(w)}">
       <span class="word-checkbox-wrap"><input type="checkbox" class="word-checkbox" value="${w.id}" ${selected?'checked':''} onclick="event.stopPropagation();toggleWordSel('${w.id}',this.checked,this.closest('.word-card'))"></span>
       <div class="word-card-main">
       <div class="word-header">
@@ -7399,7 +7620,7 @@ function renderWordList(){
         ${(w.notes||[]).length>0?`<div class="word-has-note"><span class="wn-dot"></span>📝 有 ${(w.notes||[]).length} 条备注</div>`:''}
       </div>
       <div class="word-actions">
-        <button class="btn-edit" onclick="editWord('${w.id}')">✏️ 编辑</button>
+        ${w.pendingEdit?`<button class="btn-edit" onclick="lookupWordOnline('${w.id}')">🌐 在线查询</button>`:`<button class="btn-edit" onclick="editWord('${w.id}')">✏️ 编辑</button>`}
         ${w.derivativeGroupId?('<button class="btn-edit" onclick="editDerivative(\''+w.derivativeGroupId+'\')">✏️ 编辑派生词</button>'):''}
         <button class="btn-del" onclick="delWord('${w.id}')">🗑 删除</button>
       </div>
@@ -7418,9 +7639,14 @@ function renderWordList(){
     if(e.target.closest('.wq-check-wrap')) return;
     if(e.target.closest('.word-actions')) return;
     if(e.target.closest('.word-deriv-jump')) return;
+    if(document.getElementById('page-words').classList.contains('words-simple') && card.classList.contains('pending-edit')){
+      lookupWordOnline(card.dataset.id); return;
+    }
     if(document.getElementById('page-words').classList.contains('words-simple') && window.openSimpleWordPop){
       window.openSimpleWordPop(card.dataset.id); return;
     }
+    // 待编辑态：普通列表点卡片主体不进入资料页（操作按钮仍照常可用）
+    if(card.classList.contains('pending-edit')) return;
     openWordDetail(card.dataset.id);
   };
   syncQuickBar();
@@ -7767,15 +7993,16 @@ function renderWordDetail(w){
     return a?`<span class="tag tag-sm" style="background:#ffe8f6;border-color:#ffb3e0;">${escapeHtml(a.name)}</span>`:'';
   }).join('');
   const derivHtml = (() => {
-    if(!w.derivativeGroupId) return '';
-    const dg = DB.derivatives && DB.derivatives.find(d=>d.id===w.derivativeGroupId);
-    if(!dg) return '';
-    const words = (dg.wordIds||[]).map(id=>DB.words.find(x=>String(x.id)===String(id))).filter(Boolean);
-    const items = words.slice(0,12).map(x=>`<span class="word-detail-deriv-chip">${escapeHtml(x.en)}</span>`).join('');
-    const more = words.length>12?`<span class="muted">等 ${words.length} 个</span>`:'';
+    // 以派生词组的 wordIds 反查：一个单词可同时属于多个派生词组
+    const dgs = (DB.derivatives||[]).filter(dg=>(dg.wordIds||[]).some(x=>String(x)===String(w.id)));
+    if(!dgs.length) return '';
+    const items = dgs.map(dg=>{
+      const n = (dg.wordIds||[]).filter(x=>(DB.words||[]).some(y=>String(y.id)===String(x))).length;
+      return `<span class="word-detail-deriv-chip deriv-jumpable" onclick="openDerivGroupView('${escapeHtmlAttr(dg.id)}')">🧩 ${escapeHtml(dg.name)}（${n}）</span>`;
+    }).join('');
     return `<div class="word-detail-block">
-      <div class="word-detail-label">🧩 派生词 · ${escapeHtml(dg.name)}（${words.length}）</div>
-      <div class="word-detail-deriv-list">${items}${more}</div>
+      <div class="word-detail-label">🧩 所属派生词组 · 点击查看组内单词</div>
+      <div class="word-detail-deriv-list">${items}</div>
     </div>`;
   })();
   // 动词变形信息
