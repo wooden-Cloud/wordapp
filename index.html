@@ -1419,7 +1419,7 @@ body.theme-dark .syn-expr .ph-text{ color:#7bed9f; }
 body.theme-dark .syn-tag{ background:#3d4570; color:#7bed9f; }
 .word-detail-actions{ margin-top:20px; }
 .muted{ color:var(--muted,#888); }
-/* 近义词模块补充：移动开关、潜在态、空态 */
+/* 近义词模块补充：修改开关、潜在态、空态 */
 .syn-label-row{ display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
 .syn-move-switch{ font-size:12px; font-weight:600; color:var(--gray); display:inline-flex; align-items:center; gap:4px; margin-left:auto; cursor:pointer; }
 .syn-move-switch input{ accent-color:var(--primary); width:15px; height:15px; }
@@ -1443,7 +1443,7 @@ body.theme-dark .syn-restore-btn{ background:#2d3436; color:#dfe6e9; }
   background:var(--light-gray); color:var(--primary); font-size:11.5px; font-weight:700; cursor:pointer; white-space:nowrap; }
 body.theme-dark .syn-expand-btn{ background:#3d4570; color:#a29bfe; }
 .syn-more-hint{ font-size:11.5px; color:var(--gray); margin:2px 0 0; }
-/* 近义长按拖动：区内排序 + 跨区移动 */
+/* 近义长按拖动：区内排序 + 跨区调整 */
 .syn-chip{ user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; touch-action:pan-y; }
 body.syn-dragging, body.syn-dragging *{ touch-action:none !important; }
 body.syn-dragging .syn-chip{ cursor:grabbing; }
@@ -2436,6 +2436,20 @@ body.theme-dark .swp-card{ background:#353b48; }
     <div id="synTrashList" class="exm-list"></div>
     <div id="synTrashTip"></div>
     <button class="syn-restore-btn" id="synRestoreBtn" title="把已移除的项拖到这里还原" onclick="synRestoreHint()">♻️</button>
+  </div>
+</div>
+<!-- 模态框：修改近义项（改词 / 彻底删除未收录项） -->
+<div class="modal-overlay" id="modalSynEdit">
+  <div class="modal-content">
+    <button class="modal-close" onclick="closeModal('modalSynEdit')">✕</button>
+    <div class="modal-title">✏️ 修改近义项</div>
+    <div id="synEditTip" style="font-size:12px; color:var(--gray); text-align:center; margin:-8px 0 12px;"></div>
+    <input type="text" id="synEditInput" placeholder="改成正确的英文单词或表达" autocomplete="off" style="width:100%;">
+    <div style="display:flex; gap:8px; margin-top:12px;">
+      <button class="btn btn-primary" style="flex:1; margin:0;" onclick="synEditSave()">💾 保存修改</button>
+      <button class="btn btn-outline" style="flex:1; margin:0;" onclick="closeModal('modalSynEdit')">取消</button>
+    </div>
+    <button class="btn btn-outline btn-block" id="synEditDelBtn" style="margin-top:8px; font-size:13px; color:var(--danger);" onclick="synEditDelete()">🗑 彻底删除（不进回收站，无法还原）</button>
   </div>
 </div>
 <!-- 模态框：AI 添加近义（先选中文义项，再选类型） -->
@@ -10196,12 +10210,12 @@ idbGetRaw().then(function(str){
 /* ===== 近义词 / 近义表达模块 =====
    数据口径：
    DB.synEdges   = [{a,b}]  单词「近义」边，用小写英文存（未收录词也能存），天然双向、不传递；
-   DB.synDemoted = [{a,b}]  被「移动」开关从近义降到潜在近义的显式记录（撤边后不会凭空消失）；
+   DB.synDemoted = [{a,b}]  被跨区调整从近义降下来的显式记录（撤边后不会凭空消失）；
    w.synExprs    = [{id,text}] 近义里的「表达」项；w.synPotExprs = 移过去的潜在表达；
    w.synStage='words'|'exprs' 记录最近一次 AI 添加类型（由选义项面板的「添加近义词 / 添加近义表达」决定）；
    w.synSeen     = [] AI 已给过/已跳过、或被移走的候选，防重复。
    w.synExcluded= [] 拖进 🗑️ 移除过的未收录项 key，防潜在近义再算回来（词被收录后自动失效）。
-   UI 只有「近义」「潜在近义」两样；单词与表达在移动开关下性质一致。
+   UI 只有「近义」「潜在近义」两样；单词与表达在「修改」开关下性质一致。
    单词的潜在近义 = 共同近义的其它成员 ∪ 显式降级记录，排除自己与已有近义。 */
 function synKey(en){ return String(en||'').trim().toLowerCase().replace(/\s+/g,' '); }
 function synPair(a,b){ a=synKey(a); b=synKey(b); return a<b?{a:a,b:b}:{a:b,b:a}; }
@@ -10213,7 +10227,7 @@ function synPotExprs(w){ if(!Array.isArray(w.synPotExprs)) w.synPotExprs=[]; ret
 function synPotExprHas(w, text){
   return synPotExprs(w).some(function(e){ return synKey(synExprText(e))===synKey(text); });
 }
-/* 表达的降级/升级：与单词近义共用「移动」开关性质，但不参与单词互查边 */
+/* 表达的降级/升级：由长按拖动跨区触发，不参与单词互查边 */
 function synDemoteExpr(w, text){
   var l=synExprs(w), i=-1;
   for(var j=0;j<l.length;j++){ if(synKey(synExprText(l[j]))===synKey(text)){ i=j; break; } }
@@ -10273,7 +10287,7 @@ function synPotential(w, direct){
       res[ky]={en:ky, w:y.w||synFindWord(ky)};
     });
   });
-  // 显式降级记录：移动开关把直接边撤掉后仍要能在潜在列表里点回来
+  // 显式降级记录：跨区调整把直接边撤掉后，仍要能出现在潜在列表里
   synDemoted().forEach(function(e){
     var o=(e.a===k)?e.b:((e.b===k)?e.a:'');
     if(!o || o===k || dm[synKey(o)]) return;
@@ -10440,7 +10454,7 @@ function synChipHtml(it, zone){
     +' onclick="synChipClick(this.dataset.synEn,this.dataset.synZone,this.dataset.synType)"><span class="ph-text" data-pl-bound="1">'+label+'</span></span>';
 }
 function synEmptyHtml(txt){ return '<div class="syn-empty">'+escapeHtml(txt)+'</div>'; }
-/* 拖动顺序：key 不含分区，跨区移动后仍保留相对次序；未记录过的按字母序排后面 */
+/* 拖动顺序：key 不含分区，跨区调整后仍保留相对次序；未记录过的按字母序排后面 */
 function synItemKey(it){ return (it.type||'word')+'|'+synKey(it.en); }
 function synOrderedItems(w, a){
   var ord=(w&&Array.isArray(w.synOrder))?w.synOrder:[], rank={};
@@ -10491,21 +10505,21 @@ function renderSynBlock(w){
   var html='<div class="word-detail-block syn-block" id="synBlock">';
   html+='<div class="word-detail-label syn-label-row"><span>🔗 近义 / 潜在近义</span>'
       +(canToggle?'<button class="syn-expand-btn" onclick="synToggleExpand()">'+(expanded?'▴ 收起':'▾ 展开（还有 '+hidden+' 项）')+'</button>':'')
-      +'<label class="syn-move-switch'+(move?' syn-move-on':'')+'"><input type="checkbox" id="synMoveChk" '+(move?'checked':'')+' onchange="synToggleMove(this)"> 移动</label></div>';
+      +'<label class="syn-move-switch'+(move?' syn-move-on':'')+'" title="打开后点任一项可改词；未收录项还能彻底删除"><input type="checkbox" id="synMoveChk" '+(move?'checked':'')+' onchange="synToggleMove(this)"> 修改</label></div>';
   html+='<div class="syn-sub-label">近义（'+near.length+'）</div><div class="phrase-list" data-syn-zone="direct">'
       +(nearShow.length?nearShow.map(function(it){return synChipHtml(it,'direct');}).join(''):synEmptyHtml('暂无，点下面「＋ 加近义」或让 AI 补'))+'</div>';
   if(!expanded && near.length>nearShow.length) html+='<div class="syn-more-hint">…仅显示前 '+SYN_COLLAPSE_LIMIT+' 项，点「展开」看全部</div>';
   html+='<div class="syn-sub-label">潜在近义（'+latent.length+'）</div><div class="phrase-list" data-syn-zone="potential">'
-      +(latentShow.length?latentShow.map(function(it){return synChipHtml(it,'potential');}).join(''):synEmptyHtml('暂无：共同近义的其它成员，或从「近义」移过来的项会出现在这里'))+'</div>';
+      +(latentShow.length?latentShow.map(function(it){return synChipHtml(it,'potential');}).join(''):synEmptyHtml('暂无：共同近义的其它成员，或从「近义」调整过来的项会出现在这里'))+'</div>';
   if(!expanded && latent.length>latentShow.length) html+='<div class="syn-more-hint">…仅显示前 '+SYN_COLLAPSE_LIMIT+' 项，点「展开」看全部</div>';
   html+='<div class="syn-actions">'
       +'<button class="btn btn-outline" onclick="synManualAdd()">＋ 加近义</button>'
       +'<button class="btn btn-outline" onclick="synAiAdd()">✨ AI 选义项添加</button>'
       +'<button class="syn-trash-btn" id="synTrash" title="点开查看并还原已移除的项；长按未收录项拖进来可移除" onclick="synTrashOpen()">🗑️</button></div>';
   html+='<div class="syn-hint">单词点一下跳资料（未收录跳在线查询）；表达点一下弹出组成它的词，再点那个词才跳转。AI 每次只补 1 个，先词后表达自动切换。'
-      +(move?'「移动」已开：点近义→潜在近义，点潜在近义→近义（词性不同不会移回）。':'打开「移动」开关后，点近义会移到潜在近义，点潜在近义会移回近义。')
+      +(move?'「修改」已开：点任一项可改词；未进入词库的项（含表达）还能彻底删除，删除不进 🗑️、无法还原。':'打开「修改」开关后，点任一项可改词；未进入词库的项还能彻底删除。')
       +'<br>「AI 选义项添加」：先选中文义项，再选添加近义词或近义表达，每次加 1 个。'
-      +'<br><b>长按</b>任一近义项可拖动：同区调换顺序，拖到另一区即跨区移动；未进入词库的项拖进 🗑️ 可移除。'
+      +'<br><b>长按</b>任一近义项可拖动：同区调换顺序，拖到另一区即跨区调整；未进入词库的项拖进 🗑️ 可移除（可还原）。'
       +'<br>点 🗑️ 看已移除的项，长按拖到 ♻️ 可还原到原来的位置。'
       +(expanded?'当前已展开全部，点「收起」每区只留前 '+SYN_COLLAPSE_LIMIT+' 项。':'收起时每区只显示最前面 '+SYN_COLLAPSE_LIMIT+' 项，点「展开」看全部。')+'</div>';
   html+='</div>';
@@ -10515,40 +10529,125 @@ function synToggleMove(chk){
   try{ localStorage.setItem('syn_move_mode_v1', chk&&chk.checked?'1':'0'); }catch(e){}
   synRefreshDetail();
 }
+/* ===== 「修改」开关：点任一项改词；未收录项可彻底删除（不进 🗑️、无法还原） =====
+   改词只动本词相关的边/降级记录/表达/顺序/排除/已给过/回收站记录，不碰别的词的数据；
+   潜在区里由共现算出来的项，改成新词后用「显式降级记录 + 排除旧词」落位，不动别人的边。 */
+var SYN_EDIT=null;
+function synEditAbleDelete(w,item){
+  if(!w||!item) return false;
+  if(item.type==='expr') return true;          // 表达不属于词库，也可删
+  return !synFindWord(item.en);                // 只删未进入词库的单词
+}
+function synEditOpen(item){
+  var w=synDetailWord(); if(!w||!item) return;
+  SYN_EDIT={en:String(item.en||''), zone:item.zone, type:item.type};
+  var inp=document.getElementById('synEditInput'); if(inp) inp.value=SYN_EDIT.en;
+  var tip=document.getElementById('synEditTip');
+  if(tip) tip.textContent=(item.zone==='direct'?'近义':'潜在近义')+' · '+(item.type==='expr'?'近义表达':'单词')+'；改成正确的英文后保存';
+  var del=document.getElementById('synEditDelBtn');
+  if(del) del.style.display=synEditAbleDelete(w,SYN_EDIT)?'':'none';
+  try{ openModal('modalSynEdit'); }catch(e){}
+}
+/* 本词相关列表里的 key 跟着新文本走，顺序位置不变 */
+function synEditRenameKeys(w,oldK,newK){
+  if(oldK===newK) return;
+  ['synOrder','synExcluded'].forEach(function(f){
+    if(!Array.isArray(w[f])) return;
+    w[f]=w[f].map(function(x){ return x===oldK?newK:x; }).filter(function(x,i,a){ return a.indexOf(x)===i; });
+  });
+  if(Array.isArray(w.synTrash)){
+    w.synTrash.forEach(function(r){ if(r.key===oldK){ r.key=newK; r.en=newK.slice(newK.indexOf('|')+1); } });
+    var seen={}; w.synTrash=w.synTrash.filter(function(r){ if(seen[r.key]) return false; seen[r.key]=1; return true; });
+  }
+}
+function synEditExists(w,k){
+  if(synHas(w.en,k) || synPotential(w).some(function(x){ return synKey(x.en)===k; })) return true;
+  var all=synExprs(w).concat(synPotExprs(w));
+  return all.some(function(e){ return synKey(synExprText(e))===k; });
+}
+function synEditClose(){
+  SYN_EDIT=null;
+  try{ closeModal('modalSynEdit'); }catch(e){}
+}
+function synEditSave(){
+  var item=SYN_EDIT, w=synDetailWord(); if(!item||!w) return;
+  var inp=document.getElementById('synEditInput');
+  var v=String((inp&&inp.value)||'').trim().replace(/\s+/g,' ');
+  if(!v){ synToast('内容不能为空'); return; }
+  var old=synKey(item.en), nk=synKey(v);
+  if(!old || nk===old){ synToast('没有改动'); return; }
+  if(nk===synKey(w.en)){ synToast('不能改成这个单词自己'); return; }
+  if(item.type==='expr'){
+    var bad=synExprConflict(w,v);
+    if(bad){ synToast('「'+v+'」含已在近义行列的词 '+bad+'，不能改'); return; }
+    var arr=(item.zone==='direct')?synExprs(w):synPotExprs(w), idx=-1;
+    for(var j=0;j<arr.length;j++){ if(synKey(synExprText(arr[j]))===old){ idx=j; break; } }
+    if(idx<0){ synToast('该项已不存在，请重新打开资料页'); return; }
+    var dup=false;
+    synExprs(w).concat(synPotExprs(w)).forEach(function(e){
+      if(synKey(synExprText(e))===nk && synKey(synExprText(e))!==old) dup=true;
+    });
+    if(dup){ synToast('该近义表达已存在'); return; }
+    arr[idx]={id:(arr[idx]&&arr[idx].id)||genId(), text:v};
+    synEditRenameKeys(w,'expr|'+old,'expr|'+nk);
+    var sn=synSeen(w), si=sn.indexOf(nk); if(si>=0) sn.splice(si,1);
+    synSeenPush(w,old);
+  }else{
+    if(/\s/.test(v)){ synToast('单词项请只填一个英文单词；多词表达请用「＋ 加近义」添加'); return; }
+    var o=synFindWord(nk);
+    if(o && !synPosOk(w,o)){ synToast('词性不同，不能改成这个词'); return; }
+    if(synEditExists(w,nk)){ synToast('「'+v+'」已在近义/潜在近义里'); return; }
+    if(item.zone==='direct'){
+      synRemoveEdge(w.en,old,false);
+      if(!synAddEdge(w.en,nk)){ synAddEdge(w.en,old); synToast('修改失败，已还原'); return; }
+    }else{
+      DB.synDemoted=synPairOf(synDemoted(),w.en,old);
+      var p=synPair(w.en,nk);
+      if(p.a&&p.b&&p.a!==p.b && !synDemoted().some(function(e){ return e.a===p.a&&e.b===p.b; })) synDemoted().push(p);
+    }
+    synEditRenameKeys(w,'word|'+old,'word|'+nk);
+    var ex=synExcluded(w), ni=ex.indexOf('word|'+nk); if(ni>=0) ex.splice(ni,1);
+    var sn2=synSeen(w), si2=sn2.indexOf(nk); if(si2>=0) sn2.splice(si2,1);
+    synExcludedPush(w,'word|'+old);   // 旧词不再从共现里冒出来
+    synSeenPush(w,old);
+  }
+  saveDBNow(); synEditClose(); synRefreshDetail();
+  try{ synTrashRender(); }catch(e){}
+  synToast('已修改：'+item.en+' → '+v);
+}
+function synEditDelete(){
+  var item=SYN_EDIT, w=synDetailWord(); if(!item||!w) return;
+  if(!synEditAbleDelete(w,item)){ synToast('已收录的单词不能彻底删除，可长按拖到另一区调整'); return; }
+  if(!(window.confirm?window.confirm('彻底删除「'+item.en+'」？不会进 🗑️ 回收站，无法还原。'):true)) return;
+  var k=synKey(item.en), key=(item.type==='expr'?'expr|':'word|')+k;
+  if(item.type==='expr'){
+    var arr=(item.zone==='direct')?synExprs(w):synPotExprs(w);
+    for(var j=0;j<arr.length;j++){ if(synKey(synExprText(arr[j]))===k){ arr.splice(j,1); break; } }
+  }else{
+    if(item.zone==='direct') synRemoveEdge(w.en,k,false);
+    else DB.synDemoted=synPairOf(synDemoted(),w.en,k);
+  }
+  if(Array.isArray(w.synOrder)) w.synOrder=w.synOrder.filter(function(x){ return x!==key; });
+  if(Array.isArray(w.synTrash)) w.synTrash=w.synTrash.filter(function(r){ return r.key!==key; });
+  synExcludedPush(w,key); synSeenPush(w,k);       // 防共现重算回来、防 AI 再给
+  saveDBNow(); synEditClose(); synRefreshDetail();
+  try{ synTrashRender(); }catch(e){}
+  synToast('已彻底删除：'+item.en+'（不进 🗑️，无法还原）');
+}
 function synChipClick(en, zone, type){
   var w=synDetailWord(); if(!w) return;
   var isExpr=(type==='expr'), o=isExpr?null:synFindWord(en);
-  if(synMoveOn()){
-    if(isExpr){
-      if(zone==='direct'){
-        if(synDemoteExpr(w,en)){ synSeenPush(w,en); saveDBNow(); synToast('已移到潜在近义：'+en); }
-      }else{
-        var r=synPromoteExpr(w,en);
-        if(r==='conflict'){ synToast('「'+en+'」含已在近义行列的词，不能移回'); return; }
-        if(r) synToast('已移回近义：'+en);
-      }
-    }else{
-      if(zone==='direct'){
-        synRemoveEdge(w.en,en,true); synSeenPush(w,en); saveDBNow();
-        synToast('已移到潜在近义：'+en);
-      }else{
-        if(!synPosOk(w,o)){ synToast('词性不同，不能移为近义'); return; }
-        if(!synPromote(w.en,en)){ synToast('已经是近义了'); return; }
-        synToast('已移回近义：'+en+'（互查已同步）');
-      }
-    }
-    synRefreshDetail(); return;
-  }
-  // 非移动态：表达先弹拆词，再点弹出的词才跳资料/在线查询
+  if(synMoveOn()){ synEditOpen({en:en, zone:zone, type:isExpr?'expr':'word'}); return; }
+  // 非修改态：表达先弹拆词，再点弹出的词才跳资料/在线查询
   if(isExpr){
     try{ if(typeof openPhraseLookup==='function') openPhraseLookup(en); }catch(e){}
     return;
   }
   if(o) openWordDetail(o.id); else synLookupEn(en);
 }
-/* ===== 近义项长按拖动：区内换顺序 + 跨区移动 =====
+/* ===== 近义项长按拖动：区内换顺序 + 跨区调整 =====
    顺序偏好存 w.synOrder（key 列表，key 不含分区，跨区后仍保留次序）；
-   跨区时复用「移动」开关那套降级/升级函数，词性/冲突校验与点击移动完全一致。 */
+   跨区时复用同一套降级/升级函数，词性/冲突校验保持一致。 */
 var SYN_DRAG={bound:false,timer:null,active:false,item:null,w:null,ghost:null,overlay:null,
   x:0,y:0,sx:0,sy:0,pid:null,suppress:false,dropList:null,dropChip:null,after:false,
   src:'block',rec:null,trashOver:false,restoreOver:false};
@@ -10603,7 +10702,7 @@ function synDragActivate(chip,w,x,y){
   document.body.appendChild(g); SYN_DRAG.ghost=g;
   var ov=document.createElement('div'); ov.id='synDragOverlay';
   document.body.appendChild(ov); SYN_DRAG.overlay=ov;
-  try{ if(typeof showToast==='function') showToast(SYN_DRAG.src==='trash'?'拖动中：拖到 ♻️ 还原到原位置':'拖动中：同区换顺序，拖到另一区即移动，拖进 🗑️ 可移除'); }catch(e){}
+  try{ if(typeof showToast==='function') showToast(SYN_DRAG.src==='trash'?'拖动中：拖到 ♻️ 还原到原位置':'拖动中：同区换顺序，拖到另一区即调整分区，拖进 🗑️ 可移除'); }catch(e){}
   synDragMove(x,y);
 }
 function synDragClearMarks(){
@@ -10679,7 +10778,7 @@ function synDragSuppressClick(){
   setTimeout(function(){ SYN_DRAG.suppress=false; },400);
 }
 function synDragAbort(){ synDragCleanup(); synDragSuppressClick(); }
-/* 跨区的数据层迁移：与「移动」开关同源 */
+/* 跨区的数据层迁移：由长按拖动触发 */
 function synDragMigrate(w,item,targetZone){
   var en=item.en, type=item.type;
   if(targetZone==='potential'){
@@ -10765,7 +10864,7 @@ function synManualAdd(){
   v=String(v).trim().replace(/\s+/g,' ');
   if(!v) return;
   if(/\s/.test(v)){
-    if(synPotExprHas(w,v)){ synToast('已在潜在近义里，打开「移动」开关点它即可移回'); return; }
+    if(synPotExprHas(w,v)){ synToast('已在潜在近义里，长按拖到「近义」区即可'); return; }
     if(synExprAdd(w,v)){
       if(w.synStage!=='exprs'){ w.synStage='exprs'; saveDBNow(); }
       synToast('已添加近义表达：'+v);
