@@ -3689,7 +3689,11 @@ function saveDBNow() {
   }
   // ② IndexedDB 主存：容量几百 MB 起，几万词无压力
   idbSetRaw(json).then(function(ok){
-    if (!ok) storageNote('本地数据库写入失败，请用「导出进度」备份', true);
+    try {
+      if (ok) localStorage.removeItem('wordAppDB_idb_fail');
+      else localStorage.setItem('wordAppDB_idb_fail', '1');   // 启动 hydrate 时以镜像为准，防旧库回冲
+    } catch(e) {}
+    if (!ok) storageNote('本地数据库写入失败，请用「立即导出」备份', true);
   });
 }
 function saveDB() {
@@ -9578,9 +9582,9 @@ async function cloudDownload() {
     try { localStorage.setItem('wordtool_cloud_backup', JSON.stringify(cloudStamp(DB))); } catch (e) {}
     // 备份只用于本次覆盖失败时排查，成功落盘后立即清除，避免常驻一份整库副本
     // 下载 = 整体覆盖当前全部内容（导出时存的是什么，这里就完整还原什么）
-    var base = { groups: [], labels: [], affixes: [], derivatives: [], words: [] };
+    var base = { groups: [], labels: [], affixes: [], derivatives: [], words: [], synEdges: [], synDemoted: [] };
     var next = JSON.parse(JSON.stringify(base));
-    ['groups', 'labels', 'affixes', 'derivatives', 'words'].forEach(function (k) {
+    ['groups', 'labels', 'affixes', 'derivatives', 'words', 'synEdges', 'synDemoted'].forEach(function (k) {
       if (Array.isArray(remote[k])) next[k] = remote[k];
     });
     // 兜底：旧版存档若缺少 words 字段，视为无效
@@ -9596,6 +9600,8 @@ async function cloudDownload() {
     try { if (remote.aiCfg && typeof saveCfg === 'function') { saveCfg({url: remote.aiCfg.url, model: remote.aiCfg.model, url2: remote.aiCfg.url2, active: remote.aiCfg.active}); if (typeof restoreAiCfg === 'function') restoreAiCfg(); } } catch (e) {}
     try { localStorage.removeItem('wordtool_cloud_backup'); } catch (e) {}
     renderHome();
+    // 下载后资料页若开着，按云端数据重画（近义边/潜在近义/回收站同步更新）
+    try { if (typeof synRefreshDetail === 'function') synRefreshDetail(); } catch (e) {}
     // 下载后立刻重画词历两个页面：停在词历页时不用来回切页才能看到还原结果
     try { if (typeof renderHistory === 'function') renderHistory(); if (typeof renderTimeHistory === 'function') renderTimeHistory(); } catch (e) {}
     var savedAt = remote._savedAt ? new Date(remote._savedAt).toLocaleString() : '未知时间';
@@ -10109,6 +10115,11 @@ try{ if(document.getElementById('wordsList')) injectHydrateBanner(); }catch(e){}
 idbGetRaw().then(function(str){
   _idbHydrated = true;
   try{ removeHydrateBanner(); }catch(e){}
+  // 上次 IndexedDB 写入失败：本地镜像才是最新，跳过覆盖以免旧库把新数据冲掉，并重试一次写入
+  if (str && localStorage.getItem('wordAppDB_idb_fail') === '1' && localStorage.getItem('wordAppDB')) {
+    try { saveDBNow(); } catch(e) {}
+    return;
+  }
   if (!str) {
     // IndexedDB 还没有数据：把 localStorage 里的老库迁移进去（迁移成功后才删旧键）
     if (DB && DB.words && DB.words.length) { saveDBNow(); }
