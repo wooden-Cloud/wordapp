@@ -2484,6 +2484,9 @@ body.theme-dark .swp-card{ background:#353b48; }
     <!-- 词性列表 -->
     <div id="posList"></div>
     <button class="btn btn-outline btn-block" onclick="addPosBlock()" style="margin-bottom:14px;">+ 添加词性</button>
+    <!-- 更多：短语 / 例句 / 备注 / 标签 / 词缀 共用一个折叠 -->
+    <button type="button" class="btn btn-outline btn-block" id="wordMoreToggle" onclick="toggleWordMore()" style="margin-bottom:14px;">更多</button>
+    <div id="wordMoreBox" style="display:none;">
     <!-- 短语：标签式录入，可带 n/v/adj/adv/prep 属性 -->
     <div class="form-group">
       <label>短语（可选，一条一个，可带词性）</label>
@@ -2526,6 +2529,7 @@ body.theme-dark .swp-card{ background:#353b48; }
       <label>选择词缀</label>
       <input type="text" id="wordAffixSearch" class="pick-search" placeholder="🔍 搜索词缀…" oninput="filterAffixCheckboxes()" autocomplete="off">
       <div id="wordAffixSelect" class="pick-scroll" onclick="setTimeout(onFormChange,0)"></div>
+    </div>
     </div>
     <div id="draftHint" style="display:none; font-size:12px; color:var(--warning); margin-bottom:8px; padding:6px 10px; background:rgba(255,209,102,0.15); border-radius:8px;">
       📝 已自动保存草稿，下次打开将恢复未保存的修改
@@ -3557,24 +3561,40 @@ var IDB_NAME = 'wordAppDB_idb';
 var IDB_STORE = 'kv';
 var IDB_KEY = 'db';
 var idbHandle = null;        // 打开成功的 db 实例；null 表示不可用（走 localStorage）
-var idbReady = false;        // 是否已尝试过打开
+var idbReady = false;        // 是否已成功打开过（失败不置位，允许下次重试）
+var idbFailCount = 0;
+var idbDisabled = false;     // 连续失败/浏览器不支持：永久降级，localStorage 当主存
 var LS_MIRROR_LIMIT = 3.5 * 1024 * 1024;  // 超过该体积就不再往 localStorage 写镜像，避免撞配额
+// 上次会话写过失败标记：本次启动只差一次失败就降级，避免 file:// 下每次刷新都重头试 3 次；
+// 若浏览器已恢复，首次成功会把计数归零并清标记，不会误降级。
+try { if (localStorage.getItem('wordAppDB_idb_fail') === '1') idbFailCount = 2; } catch(e) {}
+
+function idbFail(){
+  idbFailCount++;
+  if(idbFailCount >= 3) idbDisabled = true;
+}
+/* 降级只提示一次、且不刺眼：数据仍正常保存，不是错误 */
+function storageDegradedNote(){
+  if(storageNote._degraded) return;
+  storageNote._degraded = true;
+  storageNote('当前浏览器不支持本地数据库，已自动改用兼容存储；数据正常保存，建议定期「立即导出」备份', false);
+}
 
 function idbOpen() {
   return new Promise(function(resolve){
+    if (idbDisabled) { resolve(null); return; }
     if (idbReady) { resolve(idbHandle); return; }
-    idbReady = true;
     try {
-      if (typeof indexedDB === 'undefined' || !indexedDB) { resolve(null); return; }
+      if (typeof indexedDB === 'undefined' || !indexedDB) { idbDisabled = true; resolve(null); return; }
       var req = indexedDB.open(IDB_NAME, 1);
       req.onupgradeneeded = function(e){
         var db = e.target.result;
         if (!db.objectStoreNames.contains(IDB_STORE)) db.createObjectStore(IDB_STORE);
       };
-      req.onsuccess = function(e){ idbHandle = e.target.result; resolve(idbHandle); };
-      req.onerror = function(){ resolve(null); };
-      req.onblocked = function(){ resolve(null); };
-    } catch(e){ resolve(null); }
+      req.onsuccess = function(e){ idbHandle = e.target.result; idbReady = true; idbFailCount = 0; resolve(idbHandle); };
+      req.onerror = function(){ idbFail(); resolve(null); };
+      req.onblocked = function(){ idbFail(); resolve(null); };
+    } catch(e){ idbFail(); resolve(null); }
   });
 }
 
@@ -3600,9 +3620,9 @@ function idbSetRaw(str) {
         var tx = db.transaction(IDB_STORE, 'readwrite');
         tx.objectStore(IDB_STORE).put(str, IDB_KEY);
         tx.oncomplete = function(){ resolve(true); };
-        tx.onerror = function(){ resolve(false); };
-        tx.onabort = function(){ resolve(false); };
-      } catch(e){ resolve(false); }
+        tx.onerror = function(){ idbFail(); resolve(false); };
+        tx.onabort = function(){ idbFail(); resolve(false); };
+      } catch(e){ idbFail(); resolve(false); }
     });
   });
 }
@@ -3680,20 +3700,28 @@ function saveDBNow() {
   if (_saveTimer) { clearTimeout(_saveTimer); _saveTimer = null; }
   var json;
   try { json = JSON.stringify(DB); } catch (e) { storageNote('数据序列化失败，本次未保存', true); return; }
-  // ① localStorage 立即写：小词库继续双写，作为同步兜底；超限不阻塞 IndexedDB 主存
+  // ① localStorage：IDB 不可用时它就是主存；IDB 可用时是镜像（超 3.5MB 不写，避免撞配额）
+  var lsOk = false;
   try {
-    if (lsBytes() < LS_MIRROR_LIMIT) localStorage.setItem('wordAppDB', json);
+    if (idbDisabled || lsBytes() < LS_MIRROR_LIMIT) { localStorage.setItem('wordAppDB', json); lsOk = true; }
     else { localStorage.removeItem('wordAppDB'); }
   } catch (e) {
-    try { localStorage.removeItem('wordAppDB'); } catch (e2) {}
+    lsOk = false;
+    if (!idbDisabled) { try { localStorage.removeItem('wordAppDB'); } catch (e2) {} }
   }
-  // ② IndexedDB 主存：容量几百 MB 起，几万词无压力
+  // ② 已降级：不再反复尝试 IDB、不再刷红字；保留 fail 标记让 hydrate 始终以镜像为准
+  if (idbDisabled) {
+    if (!lsOk) storageNote('本地存储写入失败，请「立即导出」备份并清理浏览器站点数据', true);
+    else storageDegradedNote();
+    return;
+  }
+  // ③ IndexedDB 主存：容量几百 MB 起，几万词无压力
   idbSetRaw(json).then(function(ok){
-    try {
-      if (ok) localStorage.removeItem('wordAppDB_idb_fail');
-      else localStorage.setItem('wordAppDB_idb_fail', '1');   // 启动 hydrate 时以镜像为准，防旧库回冲
-    } catch(e) {}
-    if (!ok) storageNote('本地数据库写入失败，请用「立即导出」备份', true);
+    if (ok) { try { localStorage.removeItem('wordAppDB_idb_fail'); } catch(e) {} return; }
+    try { localStorage.setItem('wordAppDB_idb_fail', '1'); } catch(e) {}  // hydrate 时以镜像为准
+    if (idbDisabled) { storageDegradedNote(); return; }                    // 本次触发了降级
+    if (!lsOk) storageNote('本地数据库写入失败，请用「立即导出」备份', true);
+    // 镜像写成功 = 数据已落盘，不弹红字吓人
   });
 }
 function saveDB() {
@@ -5614,8 +5642,25 @@ function renderTimeHistory(){
 // 启动时恢复上次选中的模块（脚本位于 body 末尾，DOM 已就绪）
 try{ if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', applyHistoryTab); else applyHistoryTab(); }catch(e){}
 
+/* 编辑页「更多」：短语/例句/备注/标签/词缀 共同折叠，状态记在本地、不进词库 */
+function wordMoreApply(open){
+  var box=document.getElementById('wordMoreBox'), btn=document.getElementById('wordMoreToggle');
+  if(!box||!btn) return;
+  box.style.display = open ? '' : 'none';
+  btn.textContent = open ? '收起' : '更多';
+  try{ localStorage.setItem('wordEditMore', open?'1':'0'); }catch(e){}
+}
+function toggleWordMore(){
+  var box=document.getElementById('wordMoreBox');
+  wordMoreApply(!box || box.style.display==='none');
+}
+function restoreWordMore(){
+  var v=null; try{ v=localStorage.getItem('wordEditMore'); }catch(e){}
+  wordMoreApply(v==='1');
+}
 function openModal(id) {
   document.getElementById(id).classList.add('show');
+  if(id==='modalAddWord') restoreWordMore();
   if(id==='modalAddWord') {
     if(draftData && draftData._mode==='edit' && draftData._wordId===currentEditWordId){
       // 编辑模式：恢复同一单词的草稿
