@@ -7620,7 +7620,6 @@ function renderWordList(){
       </div>
       <div class="word-actions">
         ${w.pendingEdit?`<button class="btn-edit" onclick="lookupWordOnline('${w.id}')">🌐 在线查询</button>`:`<button class="btn-edit" onclick="editWord('${w.id}')">✏️ 编辑</button>`}
-        ${(!w.pendingEdit && w.derivativeGroupId)?('<button class="btn-edit" onclick="editDerivative(\''+w.derivativeGroupId+'\')">✏️ 编辑派生词</button>'):''}
         <button class="btn-del" onclick="delWord('${w.id}')">🗑 删除</button>
       </div>
       </div>
