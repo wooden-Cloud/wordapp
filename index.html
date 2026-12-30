@@ -6537,7 +6537,8 @@ function derivAiParse(raw, title, have){
     if(ban[t] || out.indexOf(t)>=0) return;
     out.push(t);
   });
-  return out.slice(0,5);
+  // 每次只补充一个派生词（AI 多给了也只取第一个有效词）
+  return out.slice(0,1);
 }
 function derivEnsureWord(en){
   var hit=(typeof findWordByEn==='function') ? findWordByEn(en)
@@ -6563,33 +6564,31 @@ function aiFillDerivative(id){
   }).filter(Boolean);
   var prompt='你是英语派生词/词族助手。派生词组标题（目标词）：'+title+'\n'
     +'组内已有单词：'+(have.length?have.join('、'):'（无）')+'\n'
-    +'任务：给出最多 5 个与「'+title+'」同一词根/词族相关的其它英文单词（派生词、同源词、词形变化都算；'
-    +'例如 literature 可给 litterateur、literally、literary、literacy；angry 可给 anger、angrily）。\n'
-    +'要求：每行只输出一个英文单词，小写，单个单词（不是短语）；不要给目标词本身，不要给上面已有单词，彼此不重复；'
-    +'不要编号、不要解释、不要中文、不要标点、不要 markdown。\n'
+    +'任务：只给出 1 个与「'+title+'」同一词根/词族相关的其它英文单词（派生词、同源词、词形变化都算；'
+    +'例如 literature 可给 literacy、literally、literary、litterateur 中的任意一个；angry 可给 anger 或 angrily）。\n'
+    +'要求：只输出那一个英文单词，小写，单个单词（不是短语）；不要给目标词本身，不要给上面已有单词；'
+    +'不要编号、不要解释、不要中文、不要标点、不要 markdown、不要输出多个词。\n'
     +'若确实没有更多相关词，只输出：无';
   _derivAiBusy=true;
   showToast('AI 正在补充「'+title+'」的派生词…');
-  var body=JSON.stringify({messages:[{role:'user',content:prompt}], temperature:0.2, max_tokens:256});
+  var body=JSON.stringify({messages:[{role:'user',content:prompt}], temperature:0.2, max_tokens:64});
   return window.aiFetchWorker(body,{timeout:30000}).then(function(txt){
     var d=null; try{ d=JSON.parse(txt); }catch(e){}
     var raw=(d&&d.choices&&d.choices[0])
       ? ((d.choices[0].message&&d.choices[0].message.content)||d.choices[0].text||'') : (txt||'');
     var list=derivAiParse(raw, title, have);
     if(!list.length){ showToast('AI 没给出可补充的新派生词'); return; }
-    var added=0, pend=0;
-    list.forEach(function(en){
-      var r=derivEnsureWord(en);
-      if(!r.w || (dg.wordIds||[]).some(function(x){ return String(x)===String(r.w.id); })) return;
-      dg.wordIds.push(r.w.id);
-      if(r.created) pend++;
-      added++;
-    });
-    if(!added){ showToast('AI 给出的词都已在组内'); return; }
+    // 每次只补一个
+    var en=list[0];
+    var r=derivEnsureWord(en);
+    if(!r.w || (dg.wordIds||[]).some(function(x){ return String(x)===String(r.w.id); })){
+      showToast('AI 给出的词都已在组内'); return;
+    }
+    dg.wordIds.push(r.w.id);
     syncDerivWordLinks();
     saveDB(); renderHome();
     if(typeof renderWords==='function') renderWords();
-    showToast('已补充 '+added+' 个派生词'+(pend?('（其中 '+pend+' 个为待编辑态）'):''));
+    showToast('已补充 1 个派生词：'+en+(r.created?'（待编辑态）':''));
   })['catch'](function(e){
     showToast('AI 补充失败：'+((e&&e.message)||'网络错误'));
   })['then'](function(){ _derivAiBusy=false; });
@@ -7621,7 +7620,7 @@ function renderWordList(){
       </div>
       <div class="word-actions">
         ${w.pendingEdit?`<button class="btn-edit" onclick="lookupWordOnline('${w.id}')">🌐 在线查询</button>`:`<button class="btn-edit" onclick="editWord('${w.id}')">✏️ 编辑</button>`}
-        ${w.derivativeGroupId?('<button class="btn-edit" onclick="editDerivative(\''+w.derivativeGroupId+'\')">✏️ 编辑派生词</button>'):''}
+        ${(!w.pendingEdit && w.derivativeGroupId)?('<button class="btn-edit" onclick="editDerivative(\''+w.derivativeGroupId+'\')">✏️ 编辑派生词</button>'):''}
         <button class="btn-del" onclick="delWord('${w.id}')">🗑 删除</button>
       </div>
       </div>
