@@ -2333,6 +2333,14 @@ body.theme-dark .swp-card{ background:#353b48; }
     <span style="font-size:12px;color:var(--gray);">默认 7 天</span>
     <input class="pick-search" id="histDaysCfg" type="number" min="1" step="1" value="7" style="width:96px;margin:0;text-align:center;">
   </div>
+  <div class="settings-section-title">⚖️ 词历综合背诵 · 熟练度权重</div>
+  <div style="display:flex;align-items:center;gap:10px;padding:6px 0;">
+    <input type="range" id="histWeightCfg" min="0" max="100" step="5" value="60" oninput="renderHistWeightTip()" style="flex:1;accent-color:var(--primary);margin:0;">
+    <span id="histWeightTip" style="font-size:12px;color:var(--primary);white-space:nowrap;flex:0 0 auto;"></span>
+  </div>
+  <div style="font-size:12px;color:var(--gray);line-height:1.6;margin-bottom:10px;">
+    用于背诵第三步「⚖️ 综合」：熟练度越低、词历剩余天数越少，被抽到的权重越大。默认熟练度 60% / 剩余天数 40%；调到 0% 为纯剩余天数、100% 为纯熟练度。天数按当前词历停留天数归一化，改停留天数或续期后自动适配。
+  </div>
   <div class="settings-section-title">⭐ 各等级所需的净得分门槛</div>
   <div style="font-size:12px;color:var(--gray);line-height:1.6;margin-bottom:10px;">
     计分方式不变：记住 +1 分、忘记 −1 分（最低 0）。下面的数字是升到该等级需要的<b>累计净得分</b>，必须逐级递增、不能低于上一级。修改后立刻生效并记住，已有单词会按新门槛重新计算等级。
@@ -3233,6 +3241,28 @@ function saveHistoryDays(v) {
   HISTORY_DAYS = v;
 }
 
+// ---- 词历综合背诵权重：熟练度占比 a（0~1），其余给剩余天数；默认 0.6（熟练度越重）----
+const DEFAULT_HIST_WEIGHT = 0.6;
+function loadHistWeight(){
+  let v;
+  try { v = parseFloat(localStorage.getItem('wordtool_histWeight')); } catch (e) { v = NaN; }
+  return (isNaN(v) || v < 0 || v > 1) ? DEFAULT_HIST_WEIGHT : v;
+}
+function saveHistWeight(v){
+  try { localStorage.setItem('wordtool_histWeight', String(v)); } catch (e) {}
+}
+function renderHistWeightCfg(){
+  const el = document.getElementById('histWeightCfg');
+  if (el) el.value = Math.round(loadHistWeight() * 100);
+  renderHistWeightTip();
+}
+function renderHistWeightTip(){
+  const el = document.getElementById('histWeightCfg'), tip = document.getElementById('histWeightTip');
+  if (!tip) return;
+  const a = Math.max(0, Math.min(100, Math.round(Number(el ? el.value : 60)) || 0));
+  tip.textContent = '熟练度 ' + a + '% / 剩余天数 ' + (100 - a) + '%';
+}
+
 function renderHistoryDaysCfg() {
   const el = document.getElementById('histDaysCfg');
   if (el) el.value = HISTORY_DAYS;
@@ -3241,6 +3271,7 @@ function renderHistoryDaysCfg() {
 function renderLevelCfg() {
   const box = document.getElementById('levelCfgList');
   renderHistoryDaysCfg();
+  renderHistWeightCfg();
   if (!box) return;
   const cur = LEVEL_THRESHOLDS.slice();
   let html = '';
@@ -3271,6 +3302,9 @@ function saveLevelCfg() {
   const hd = parseInt(document.getElementById('histDaysCfg').value, 10);
   if (isNaN(hd) || hd < 1) { showToast('词历停留天数必须是 1 以上的整数'); return; }
   saveHistoryDays(hd);
+  const hw = parseInt((document.getElementById('histWeightCfg') || {}).value, 10);
+  if (!isNaN(hw) && hw >= 0 && hw <= 100) saveHistWeight(hw / 100);
+  try { if (typeof renderCsOrder === 'function') renderCsOrder(); } catch (e) {}
   try { if (typeof renderHistory === 'function') renderHistory(); } catch (e) {}
   try { if (typeof renderWords === 'function') renderWords(); } catch (e) {}
   showToast('已保存，等级已按新门槛重新计算');
@@ -3280,10 +3314,11 @@ function saveLevelCfg() {
 function resetLevelCfg() {
   saveLevelThresholds(DEFAULT_LEVEL_THRESHOLDS.slice());
   saveHistoryDays(DEFAULT_HISTORY_DAYS);
+  saveHistWeight(DEFAULT_HIST_WEIGHT);
   renderLevelCfg();
   try { if (typeof DB !== 'undefined' && DB && DB.words && typeof renderLevelOverview === 'function') renderLevelOverview(); } catch (e) {}
   try { if (typeof renderWords === 'function') renderWords(); } catch (e) {}
-  showToast('已恢复默认次数');
+  showToast('已恢复默认设置');
 }
 
 function toggleLevelCfgPanel() {
@@ -9161,7 +9196,7 @@ function confirmRandomScope(){
 
 /* ===== 选择背诵内容（新排版）：模式 → 勾选组 → 出题方式 → n 个 ===== */
 let csMode='nonmax';       // nonmax | history | all
-let csOrder='random';      // 未满级: random|level ; 词历: random|days ; 随机背诵: 恒 random（跳过第三步）
+let csOrder='random';      // 未满级: random|level ; 词历: random|days|mix ; 随机背诵: 恒 random（跳过第三步）
 let csGroups=null;         // 勾选的组 key 集合；null 或空 = 全部
 let csGroupsUserTouched=false; // 用户是否手动勾过组：手动过后不再自动补齐
 function csGroupEntries(){
@@ -9222,9 +9257,11 @@ function renderCsOrder(){
   if(step)step.style.display=skip?'none':'';
   box.style.display=skip?'none':'';
   if(skip){csOrder='random';box.innerHTML='';return;}
+  const hwPct = Math.round(loadHistWeight() * 100);
   const rows=csMode==='history'
     ? [{v:'random',t:'🎲 随机',d:'从候选单词中完全随机挑选 n 个'},
-       {v:'days',t:'⏳ 按剩余天数',d:'词历剩余天数少的优先，赶在退出前再巩固一遍'}]
+       {v:'days',t:'⏳ 按剩余天数',d:'词历剩余天数少的优先，赶在退出前再巩固一遍'},
+       {v:'mix',t:'⚖️ 综合',d:'熟练度越低、剩余天数越少越容易被抽到（当前熟练度 '+hwPct+'% / 剩余天数 '+(100-hwPct)+'%）；加权随机、不重复'}]
     : [{v:'random',t:'🎲 随机',d:'从未满级单词中完全随机挑选 n 个'},
        {v:'level',t:'📉 按熟练度',d:'熟练度低的优先，同档随机、不会重复抽到同一个词'}];
   if(!rows.some(r=>r.v===csOrder))csOrder='random';
@@ -9254,6 +9291,45 @@ function openCsScope(){
   const m=document.querySelector('input[name=csMode][value="'+csMode+'"]');if(m)m.checked=true;
   document.querySelectorAll('.cs-mode-row').forEach(l=>l.classList.toggle('on',l.querySelector('input').checked));
   document.getElementById('modalScope').classList.add('show');
+}
+// ===== 词历综合背诵：熟练度 + 剩余天数 加权轮盘赌（不放回）=====
+// L：熟练度净得分在候选池内归一化后翻转（越低越大）——等级门槛可调，故池内自适应
+// D：剩余天数按 M 归一化后翻转（越少越大）；M 取 max(停留天数, 池内最大剩余天数, 1)，
+//    停留天数可调、续期可让剩余天数超过窗口，这样不会出负数也不会失真
+function histMixContext(pool){
+  let minScore=Infinity, maxScore=-Infinity, maxDays=1;
+  (pool||[]).forEach(function(w){
+    const sc=Number(getWordStudyCount(w))||0;
+    if(sc<minScore)minScore=sc; if(sc>maxScore)maxScore=sc;
+    const d=historyLeftDays(firstStudyTime(w));
+    if(d>maxDays)maxDays=d;
+  });
+  if(!isFinite(minScore))minScore=0;
+  if(!isFinite(maxScore))maxScore=0;
+  return {minScore:minScore,maxScore:maxScore,M:Math.max(Number(HISTORY_DAYS)||1,maxDays,1)};
+}
+function histMixWeight(w,a,ctx){
+  const sc=Number(getWordStudyCount(w))||0;
+  const L=(ctx.maxScore>ctx.minScore)?(1-(sc-ctx.minScore)/(ctx.maxScore-ctx.minScore)):1;
+  const d=historyLeftDays(firstStudyTime(w));
+  const D=(ctx.M>1)?Math.max(0,Math.min(1,(ctx.M-d)/(ctx.M-1))):0;
+  const aa=(typeof a==='number'&&isFinite(a))?Math.max(0,Math.min(1,a)):DEFAULT_HIST_WEIGHT;
+  return 0.1 + aa*L + (1-aa)*D;   // 0.1 底数：满级且天数最多的词也有机会，不至于饿死
+}
+function histMixPick(pool,n,a){
+  const ctx=histMixContext(pool);
+  const arr=(pool||[]).slice(), ws=arr.map(w=>Math.max(0,histMixWeight(w,a,ctx))), out=[];
+  while(out.length<n && arr.length){
+    let tot=0; for(let i=0;i<ws.length;i++)tot+=ws[i];
+    let idx=arr.length-1;
+    if(tot>0){
+      let r=Math.random()*tot;
+      for(let i=0;i<arr.length;i++){ r-=ws[i]; if(r<=0){ idx=i; break; } }
+    }else idx=Math.floor(Math.random()*arr.length);
+    idx=Math.max(0,Math.min(arr.length-1,idx));
+    out.push(arr[idx]); arr.splice(idx,1); ws.splice(idx,1);
+  }
+  return out;
 }
 function confirmCsScope(){
   const err=document.getElementById('csErr');
@@ -9290,6 +9366,8 @@ function confirmCsScope(){
       if(ta!==tb)return ta-tb;
       return String(a.id).localeCompare(String(b.id));
     }).slice(0,n);
+  }else if(csOrder==='mix'&&csMode==='history'){
+    pool=histMixPick(pool0,n,loadHistWeight());
   }else pool=shuffleArr(pool0).slice(0,n);
   const set=getScopeSet();set.clear();pool.forEach(w=>set.add(String(w.id)));
   window._studyScope=set;window._scopeMode=true;
